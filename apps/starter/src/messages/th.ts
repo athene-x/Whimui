@@ -4,6 +4,13 @@ import type en from './en';
 
 const th: typeof en = {
   ui,
+  nav: {
+    app: 'WhimUI starter',
+    home: 'ไปที่รายการงาน',
+    main: 'เมนู',
+    tasks: 'รายการงาน',
+    fields: 'ตัวอย่าง field',
+  },
   tasks: {
     title: 'รายการงาน',
     demo: 'API ตัวอย่าง: ข้อมูลใช้ร่วมกันใน server process นี้และหายเมื่อเริ่มใหม่ ต้องเชื่อม backend และระบบยืนยันตัวตนก่อนนำไปใช้งานจริง',
@@ -28,6 +35,8 @@ const th: typeof en = {
     previous: 'ก่อนหน้า',
     next: 'ถัดไป',
     page: 'หน้า {page} จาก {total}',
+    actions: 'จัดการ {title}',
+    status: 'สถานะ',
   },
 };
 

@@ -7,54 +7,96 @@ import {
   type ColumnDef,
   type ListTableFeatures,
 } from '@athene-x/whimui/list-query';
+import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/athene-x/alert-dialog';
+import { Badge } from '@/components/athene-x/badge';
 import { Button } from '@/components/athene-x/button';
-import { Input } from '@/components/athene-x/input';
+import { ErrorAlert } from '@/components/feedback/error-alert';
+import { LoadError } from '@/components/feedback/load-error';
+import { ListSearchInput } from '@/components/list/list-search-input';
+import { ListTable } from '@/components/list/list-table';
+import { RowActions } from '@/components/list/row-actions';
 
 import { deleteTaskMutation, tasksQuery } from '../queries';
 import type { Task } from '../schemas';
 import { TaskForm } from './task-form';
 
-const columns: ColumnDef<ListTableFeatures, Task>[] = [
-  { accessorKey: 'title' },
-  { accessorKey: 'completed' },
-];
-
 export function TasksScreen() {
   const t = useTranslations('tasks');
-  const list = useListQuery<'title'>({ size: 5, sort: { field: 'title' } });
+  const list = useListQuery<'title'>({ size: 10, sort: { field: 'title' } });
   const query = useQuery(tasksQuery(list.params));
+  const removal = useMutation(deleteTaskMutation());
+  const [editor, setEditor] = useState<Task | 'new' | null>(null);
+  const [removing, setRemoving] = useState<Task | null>(null);
+
+  const columns: ColumnDef<ListTableFeatures, Task>[] = [
+    { accessorKey: 'title', header: t('name') },
+    {
+      accessorKey: 'completed',
+      header: t('status'),
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.completed ? (
+          <Badge variant="success">{t('completed')}</Badge>
+        ) : (
+          <Badge variant="neutral">{t('pending')}</Badge>
+        ),
+    },
+    {
+      id: 'actions',
+      header: () => <span className="sr-only">{t('edit')}</span>,
+      enableSorting: false,
+      meta: { pinned: 'end' },
+      cell: ({ row }) => (
+        <RowActions
+          label={t('actions', { title: row.original.title })}
+          actions={[
+            {
+              key: 'edit',
+              icon: <IconPencil aria-hidden />,
+              label: t('edit'),
+              disabled: query.isPlaceholderData,
+              onSelect: () => setEditor(row.original),
+            },
+            {
+              key: 'remove',
+              icon: <IconTrash aria-hidden />,
+              label: t('remove'),
+              destructive: true,
+              separator: true,
+              disabled: removal.isPending || query.isPlaceholderData,
+              onSelect: () => setRemoving(row.original),
+            },
+          ]}
+        />
+      ),
+    },
+  ];
+
   const table = useListTable({
     list,
     columns,
     result: query.data,
     isPlaceholderData: query.isPlaceholderData,
   });
-  const removal = useMutation(deleteTaskMutation());
-  const [editor, setEditor] = useState<Task | 'new' | null>(null);
-  const totalPages = Math.max(query.data?.totalPages ?? 1, 1);
-
-  function remove(task: Task) {
-    if (window.confirm(t('confirmDelete'))) removal.mutate(task.id);
-  }
 
   return (
-    <section>
-      <h1 className="text-2xl font-semibold">{t('title')}</h1>
-      <p>{t('demo')}</p>
-      <div className="actions">
-        <label htmlFor="task-search">{t('search')}</label>
-        <Input
-          id="task-search"
-          type="search"
-          className="max-w-xs"
-          value={list.searchInput}
-          onValueChange={(value) => list.setSearchInput(value)}
-        />
-        <Button onClick={() => setEditor('new')}>{t('add')}</Button>
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold">{t('title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('demo')}</p>
       </div>
       {editor !== null && (
         <TaskForm
@@ -63,88 +105,51 @@ export function TasksScreen() {
           onClose={() => setEditor(null)}
         />
       )}
-      {removal.isError && <p role="alert">{describeError(removal.error, {}, t('failed'))}</p>}
-      {query.isError && (
-        <div role="alert">
-          <p>{describeError(query.error, {}, t('failed'))}</p>
-          <Button variant="outline" onClick={() => void query.refetch()}>
-            {t('retry')}
-          </Button>
-        </div>
-      )}
-      {query.isPending ? (
-        <p role="status">{t('loading')}</p>
+      {removal.isError && <ErrorAlert message={describeError(removal.error, {}, t('failed'))} />}
+      {query.isError ? (
+        <LoadError
+          error={query.error}
+          action={
+            <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
+              {t('retry')}
+            </Button>
+          }
+        />
       ) : (
-        query.data && (
-          <>
-            {query.isFetching && <p role="status">{t('refreshing')}</p>}
-            <table aria-busy={query.isFetching}>
-              <caption>{t('title')}</caption>
-              <thead>
-                <tr>
-                  <th aria-sort={list.sort?.descending ? 'descending' : 'ascending'}>
-                    <Button variant="ghost" size="sm" onClick={() => list.toggleSort('title')}>
-                      {t('name')}
-                    </Button>
-                  </th>
-                  <th>{t('completed')}</th>
-                  <th>
-                    <span className="sr-only">{t('edit')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {table.getRowModel().rows.map(({ original: task }) => (
-                  <tr key={task.id}>
-                    <td>{task.title}</td>
-                    <td>{task.completed ? t('completed') : t('pending')}</td>
-                    <td className="actions">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={query.isPlaceholderData}
-                        onClick={() => setEditor(task)}
-                      >
-                        {t('edit')}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={removal.isPending || query.isPlaceholderData}
-                        onClick={() => remove(task)}
-                      >
-                        {t('remove')}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-                {query.data.items.length === 0 && (
-                  <tr>
-                    <td colSpan={3}>{t('empty')}</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-            <nav className="actions" aria-label={t('title')}>
-              <Button
-                variant="outline"
-                disabled={list.page <= 1 || query.isPlaceholderData}
-                onClick={() => list.setPage(list.page - 1)}
-              >
-                {t('previous')}
+        <ListTable
+          table={table}
+          label={t('title')}
+          isLoading={query.isPending}
+          empty={t('empty')}
+          toolbar={
+            <div className="flex flex-wrap items-center gap-3">
+              <ListSearchInput list={list} label={t('search')} className="max-w-xs" />
+              <Button className="ms-auto" onClick={() => setEditor('new')}>
+                <IconPlus aria-hidden /> {t('add')}
               </Button>
-              <span>{t('page', { page: list.page, total: totalPages })}</span>
-              <Button
-                variant="outline"
-                disabled={list.page >= totalPages || query.isPlaceholderData}
-                onClick={() => list.setPage(list.page + 1)}
-              >
-                {t('next')}
-              </Button>
-            </nav>
-          </>
-        )
+            </div>
+          }
+        />
       )}
+      <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('confirmDelete')}</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={async () => {
+                if (removing) await removal.mutateAsync(removing.id).catch(() => undefined);
+                setRemoving(null);
+              }}
+            >
+              {t('remove')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

@@ -31,7 +31,8 @@ packages/core/            @athene-x/whimui (TypeScript source, no build step)
 apps/starter/             reference app: Tasks CRUD, Athene-X primitives, form glue, /fields examples
   src/components/athene-x/  primitives copied from the Athene-X UI registry
   src/components/form/      form fields wiring the primitives to @athene-x/whimui/form
-apps/playground/          component catalog at /demo (shadcn primitives); not distributed
+  src/components/{list,feedback,navigation,shell}/  table, status pages, links, app shell
+apps/playground/          older catalog at /demo on shadcn primitives; not distributed
   registry.json           catalog manifest only
   src/demo/               isolated previews, fixtures and usage documentation
 apps/demo/                test harness: API lab against a fake API + Keycloak login/logout (compose.yaml inside)
@@ -46,8 +47,8 @@ changelogs.
 For application structure, start with [apps/starter](apps/starter/README.md). It includes a
 working Tasks CRUD example, the form fields on Athene-X UI (`/fields`), providers, app API
 configuration, Thai/English messages and dependency-boundary checks. Run `pnpm dev:starter`
-to try it at http://localhost:3001. Playground stays as a catalog of the older reference
-components (data table, app shell, row actions…) until they move to the starter.
+to try it at http://localhost:3001. Every glue component now lives in the starter; playground
+keeps the older shadcn-based versions for reference only.
 
 To check that the `api` and `auth` modules behave against a real Keycloak, use
 [apps/demo](apps/demo/README.md): `pnpm --filter demo keycloak` starts Keycloak 26 with the demo

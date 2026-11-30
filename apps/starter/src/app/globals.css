@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -152,25 +154,6 @@
 }
 
 @layer components {
-  body {
-    max-width: 64rem;
-    margin: 0 auto;
-    padding: 1.5rem;
-  }
-  table {
-    width: 100%;
-    margin-block: 1.5rem;
-  }
-  th,
-  td {
-    text-align: start;
-    padding: 0.75rem;
-    border-bottom: 1px solid var(--border);
-  }
-  caption {
-    text-align: start;
-    font-weight: bold;
-  }
   .actions {
     display: flex;
     align-items: center;

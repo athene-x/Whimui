@@ -12,7 +12,9 @@ pnpm --filter starter dev
 pnpm --filter starter check
 ```
 
-The Tasks feature demonstrates list/search/sort/pagination, create/edit/delete, Zod validation,
+The app runs inside `AppShell` (sidebar, breadcrumb, language menu). The Tasks feature
+demonstrates list/search/sort/pagination with `ListTable`, row actions, a delete confirmation,
+create/edit, Zod validation,
 TanStack Form, React Query invalidation, placeholder-safe page correction and API error mapping.
 Messages are Thai/English; switch language in the header. `/fields` shows every form field
 (text, number, masked, combobox, checkbox group, radio group, switch, date range) with validation
@@ -32,6 +34,10 @@ src/
     components/            feature screens and forms
   components/athene-x/     UI primitives copied from the Athene-X UI registry
   components/form/         form fields: Athene-X primitives wired to TanStack Form via core
+  components/list/         ListTable (DataTable + pagination + ui messages), search, filters, row actions
+  components/feedback/     LoadError, ErrorAlert, loading, status/error/not-found pages, session expired dialog
+  components/navigation/   AppLink and BasePathProvider (links under a base path)
+  components/shell/        AppShell, AppSidebar (+ nav, profile menu), breadcrumb, locale switcher, logout form
   lib/athene-x/            helpers the primitives need (cn, render, warn, mask)
   hooks/use-app-form.ts     app form configuration; register app fields here
   lib/api.ts               one configured browser API client
