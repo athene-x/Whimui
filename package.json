@@ -10,15 +10,11 @@
     "format": "pnpm -r format",
     "format:check": "pnpm -r format:check",
     "typecheck": "pnpm -r typecheck",
-    "registry:build": "pnpm --filter playground registry:build",
-    "tokens:check": "pnpm --filter playground tokens:check",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm --filter starter test && pnpm --filter demo test && pnpm tokens:check && pnpm registry:check && pnpm registry:build",
-    "registry:check": "pnpm --filter playground registry:check",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm --filter starter test && pnpm --filter demo test",
     "changeset": "changeset",
     "release:status": "changeset status",
     "release:version": "changeset version && pnpm install --lockfile-only --ignore-scripts",
-    "release:publish": "changeset publish",
-    "registry:release": "pnpm --filter playground registry:release"
+    "release:publish": "changeset publish"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3"

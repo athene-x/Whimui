@@ -58,7 +58,6 @@
         { "path": "src/components/form/radio-group-field.tsx", "type": "registry:component", "target": "components/form/radio-group-field.tsx" },
         { "path": "src/components/form/radio-card-field.tsx", "type": "registry:component", "target": "components/form/radio-card-field.tsx" },
         { "path": "src/components/form/severity-card-options.ts", "type": "registry:component", "target": "components/form/severity-card-options.ts" },
-        { "path": "src/components/form/segmented-field.tsx", "type": "registry:component", "target": "components/form/segmented-field.tsx" },
         { "path": "src/components/form/native-select-field.tsx", "type": "registry:component", "target": "components/form/native-select-field.tsx" },
         { "path": "src/components/form/checkbox-group-field.tsx", "type": "registry:component", "target": "components/form/checkbox-group-field.tsx" },
         { "path": "src/components/form/checkbox-group-options.ts", "type": "registry:component", "target": "components/form/checkbox-group-options.ts" },

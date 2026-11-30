@@ -21,7 +21,6 @@ import { NativeSelectField } from '@/components/form/native-select-field';
 import { NumberField } from '@/components/form/number-field';
 import { RadioCardField } from '@/components/form/radio-card-field';
 import { RadioGroupField } from '@/components/form/radio-group-field';
-import { SegmentedField } from '@/components/form/segmented-field';
 import { SubmitButton } from '@/components/form/submit-button';
 import { SwitchField } from '@/components/form/switch-field';
 import { TextareaField } from '@/components/form/textarea-field';
@@ -43,7 +42,6 @@ export const { useAppForm, withForm, withFieldGroup } = createFormHook({
     PasswordField,
     RadioCardField,
     RadioGroupField,
-    SegmentedField,
     SwitchField,
     TextareaField,
     TextField,

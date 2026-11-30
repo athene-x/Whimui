@@ -1,5 +1,5 @@
 /**
- * English strings of the `ui` namespace used by the registry components. Spread into the app's
+ * English strings of the `ui` namespace used by the shared components. Spread into the app's
  * messages: `{ ...appMessages, ui: uiEn }`.
  */
 const uiEn = {

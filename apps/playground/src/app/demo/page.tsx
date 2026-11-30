@@ -8,13 +8,13 @@ export default function DemoPage() {
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-8 p-6">
       <PageHeader
         title="Component catalog"
-        subtitle="Choose an item to view its preview, usage and installation dependencies."
+        subtitle="Choose an item to view its preview, usage and dependencies."
       >
         <LocaleSwitcher />
       </PageHeader>
       <p className="text-sm text-muted-foreground">
-        This playground documents registry components. Application structure and CRUD conventions
-        live in apps/starter.
+        This playground previews reference components; it is not a distribution channel. Application
+        structure, CRUD conventions and the form fields live in apps/starter.
       </p>
       {demoGroups.map((group) => (
         <section key={group} className="space-y-4">

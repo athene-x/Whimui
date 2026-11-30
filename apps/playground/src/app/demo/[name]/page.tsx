@@ -41,27 +41,22 @@ export default async function ComponentPage({ params }: { params: Promise<{ name
         <h2 className="text-lg font-semibold">Props and requirements</h2>
         <p className="text-sm">{item.example.props}</p>
         <p className="text-sm text-muted-foreground">
-          For complete TypeScript props, see the source files below. Registry items assume the app
+          For complete TypeScript props, see the source files below. Components assume the app
           contract described in the repository README.
         </p>
       </section>
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Install</h2>
-        <p className="text-sm">After configuring the @whimui registry URL in your app:</p>
-        <pre className="overflow-x-auto rounded-lg bg-muted p-4 text-sm">
-          <code>{`pnpm dlx shadcn add @whimui/${item.name}`}</code>
-        </pre>
+        <h2 className="text-lg font-semibold">Dependencies</h2>
         <p className="text-sm">
           npm dependencies:{' '}
           {'dependencies' in item ? item.dependencies?.join(', ') : 'None beyond the host app.'}
         </p>
         <p className="text-sm">
-          Registry dependencies:{' '}
+          Primitives used:{' '}
           {'registryDependencies' in item ? item.registryDependencies?.join(', ') : 'None.'}
         </p>
         <p className="text-sm text-muted-foreground">
-          Dependencies listed here are direct requirements; shadcn also installs their registry
-          dependencies. Registry hosting is not configured yet.
+          Copy the source files below into the app when it needs this component.
         </p>
       </section>
       <section className="space-y-2">

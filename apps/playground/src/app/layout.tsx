@@ -15,7 +15,7 @@ const notoThai = Noto_Sans_Thai({ subsets: ['thai', 'latin'], variable: '--font-
 
 export const metadata: Metadata = {
   title: 'WhimUI playground',
-  description: 'Type-checks and previews every item of the WhimUI shadcn registry.',
+  description: 'Type-checks and previews the WhimUI reference components.',
 };
 
 export default async function RootLayout({ children }: LayoutProps<'/'>) {

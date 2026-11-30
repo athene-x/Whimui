@@ -4,17 +4,17 @@ The standard web kit for our Next.js apps (Health-Check-Up, Minato-Tracking, …
 that every app copied from the previous one, kept in one place. Nothing here is wired into an
 app yet; the apps adopt it piece by piece.
 
-Two kinds of things, distributed two ways:
+Three layers, and neither library depends on the other:
 
-| What | Where | How an app gets it |
+| Layer | Where | How an app gets it |
 | --- | --- | --- |
-| Logic with no UI: server-paged lists, API client + `ApiError`, form core, Keycloak BFF helpers, `ui` messages | `packages/core` → npm package `@athene-x/whimui` | `pnpm add @athene-x/whimui` + `transpilePackages` |
-| Components built on the shadcn primitives: form fields, data table, dialogs, status pages, app shell… | `apps/playground/src/components` → shadcn registry `@whimui` | `pnpm dlx shadcn add @whimui/form` (copied into the app, free to restyle) |
+| Logic with no markup: server-paged lists, API client + `ApiError`, form state and error mapping, date helpers, Keycloak BFF helpers, `ui` messages | `packages/core` → npm package `@athene-x/whimui` | `pnpm add @athene-x/whimui` + `transpilePackages` |
+| UI primitives on Base UI + Tailwind v4 | [Athene-X UI](https://github.com/athene-x/ui) registry | `pnpm dlx shadcn add @athene-x/<name>` (copied into `components/athene-x`) |
+| Glue: form fields and other app components that put primitives and core together | `apps/starter/src/components` (reference) | copied into the app and owned there |
 
-The split follows what the two apps showed: the logic was byte-identical between them, while
-`components/ui` (buttons, cards, inputs) is restyled per app (PMK's `base-luma` theme vs
-Minato's `base-vega`). So the kit never ships `components/ui`; registry items depend on the
-app's own copies through `registryDependencies`.
+Rule of thumb: markup or classes go in Athene-X UI or the app; logic without JSX that must match
+the API goes in core; code that joins the two stays in the app, with the reference copy in
+`apps/starter`. The former `@whimui` shadcn registry is no longer distributed.
 
 ## Layout
 
@@ -27,30 +27,27 @@ packages/core/            @athene-x/whimui (TypeScript source, no build step)
   src/auth/               (server only) Keycloak URLs, back-channel logout (jose), revoked sessions, session cookie check
   src/i18n/               breadcrumbs, enum labels, date helpers, next-intl types
   src/hooks/              useMediaQuery, useIsMobile
-  src/messages/           the `ui` namespace (en, th) used by the registry components
-apps/playground/          Next app = registry source + component catalog at /demo
-  registry.json           the items; `pnpm registry:build` writes public/r/*.json
+  src/messages/           the `ui` namespace (en, th) used by the shared components
+apps/starter/             reference app: Tasks CRUD, Athene-X primitives, form glue, /fields examples
+  src/components/athene-x/  primitives copied from the Athene-X UI registry
+  src/components/form/      form fields wiring the primitives to @athene-x/whimui/form
+apps/playground/          component catalog at /demo (shadcn primitives); not distributed
+  registry.json           catalog manifest only
   src/demo/               isolated previews, fixtures and usage documentation
-  src/components/         registry items (kebab-case files, named exports)
-  src/components/ui/      shadcn primitives (base-vega), NOT published; apps keep their own
-  src/styles/tokens.css   Minato brand palette (the shadcn variables), playground only
-  src/styles/semantic-tokens.css  success/warning/critical/info: the `tokens` registry item's cssVars
-  scripts/check-tokens.mjs  fails when semantic-tokens.css and the registry item drift
-apps/starter/             reference app structure with a Tasks CRUD (no Keycloak)
 apps/demo/                test harness: API lab against a fake API + Keycloak login/logout (compose.yaml inside)
 ```
 
 ## Working on the kit
 
 Versioning and release preparation are documented in [docs/releases.md](docs/releases.md).
-Use `pnpm changeset` to record a core/registry change, `pnpm release:version` to update versions
-and changelogs, and `pnpm registry:release` to build an immutable registry snapshot. Publishing
-and hosting still require your chosen private registry and credentials.
+Use `pnpm changeset` to record a core change and `pnpm release:version` to update versions and
+changelogs.
 
 For application structure, start with [apps/starter](apps/starter/README.md). It includes a
-working Tasks CRUD example, providers, app API configuration, Thai/English messages and
-dependency-boundary checks, without requiring a shared component library. Run `pnpm dev:starter`
-to try it at http://localhost:3001. Playground remains the registry source and preview.
+working Tasks CRUD example, the form fields on Athene-X UI (`/fields`), providers, app API
+configuration, Thai/English messages and dependency-boundary checks. Run `pnpm dev:starter`
+to try it at http://localhost:3001. Playground stays as a catalog of the older reference
+components (data table, app shell, row actions…) until they move to the starter.
 
 To check that the `api` and `auth` modules behave against a real Keycloak, use
 [apps/demo](apps/demo/README.md): `pnpm --filter demo keycloak` starts Keycloak 26 with the demo
@@ -59,58 +56,42 @@ runs the login, BFF, logout and back-channel-logout flow without a browser.
 
 ```bash
 pnpm install
-pnpm dev              # playground at http://localhost:3000/demo (component catalog)
-pnpm check            # lint + format + typecheck both packages + build the registry
+pnpm dev:starter      # starter at http://localhost:3001 (Tasks, /fields)
+pnpm dev              # playground at http://localhost:3000/demo (catalog)
+pnpm check            # lint + format + typecheck + boundary tests
 ```
 
-Registry source is a normal app layout, so the playground type-checks it as an app would.
-Item files import `@/components/ui/*`, `@/lib/utils`, `@/components/*` and
-`@athene-x/whimui/*`; the shadcn CLI rewrites the `@/` aliases for the consuming app.
-
-## Using it in an app (when the time comes)
+## Using it in an app
 
 1. `pnpm add @athene-x/whimui` and add `transpilePackages: ['@athene-x/whimui']` to
    `next.config.ts` (the package ships `.ts` source so `'use client'` boundaries survive).
 2. Add the `ui` messages: `{ ...messages, ui: (await import('@athene-x/whimui/messages/en')).default }`
-   per locale; the registry components read `useTranslations('ui')`.
-3. Register the registry in `components.json`:
-   `"registries": { "@whimui": "<registry url>/r/{name}.json" }` and
-   `pnpm dlx shadcn add @whimui/form @whimui/data-table …`.
-4. `pnpm dlx shadcn add @whimui/tokens` writes the semantic colour variables (`--success`,
-   `--success-tint`, `--success-foreground`, same for `warning`, `critical`, `info`) into the
-   app's `globals.css` for both themes and maps them in `@theme inline`. Items that use them
-   list it in `registryDependencies`, so it also comes along on its own. Retune the values to
-   the app's palette afterwards.
-
-The core package is published publicly to npm (see `docs/releases.md`). Hosting `public/r`
-(GitHub Pages or the playground itself) is not set up yet.
+   per locale; the shared components read `useTranslations('ui')`.
+3. Add `"@athene-x": "https://athene-x.github.io/ui/r/{name}.json"` to `registries` in
+   `components.json` and install the primitives the app needs.
+4. Copy `apps/starter/src/components/form` and `src/hooks/use-app-form.ts` (and any other glue)
+   into the app, then adjust the markup to the app's design.
 
 ## What an app must provide
 
-The kit is a base, not a complete app. Registry items assume these exist in the consuming app;
-this is the whole contract between the kit and an app.
+The kit is a base, not a complete app. The reference components assume these exist in the
+consuming app; this is the whole contract between the kit and an app.
 
-**shadcn on Base UI.** `components.json` must use a `base-*` style (`base-vega`, `base-luma`…),
-not a Radix one. The items use the Base UI `render` prop and `nativeButton`, which the Radix
-primitives do not have. `iconLibrary` should be `tabler`; the items import `@tabler/icons-react`
-directly and declare it as a dependency, so a lucide app would carry both icon sets.
+**Base UI primitives.** The glue uses the Base UI `render` prop and Base UI `Field`, which
+wires labels, descriptions, errors and `aria-invalid` to the control. Primitives come from
+Athene-X UI (`components/athene-x`); icons come from `@tabler/icons-react`.
 
-**Files every shadcn app already has.** `@/lib/utils` exporting `cn`, and the primitives each
-item lists in `registryDependencies` (`shadcn add` installs them when missing).
-
-**Packages.** `@athene-x/whimui` (see step 1 above), `next-intl`, and whatever each item lists in
-`dependencies`. The core package's peer dependencies pin the majors it was written against:
+**Packages.** `@athene-x/whimui` (see step 1 above), `next-intl`, and the npm packages the
+copied primitives declare. The core package's peer dependencies pin the majors it was written against:
 TanStack Table v9 (not v8; the `useTable`/`tableFeatures` API differs), TanStack Query v5,
 TanStack Form v1, Zod v4, ky v2, React 19.
 
 **Messages.** The `ui` namespace from `@athene-x/whimui/messages/<locale>` merged into the app's
-messages for every locale (step 2 above). Items call `useTranslations('ui')` and fail at runtime
-without it.
+messages for every locale (step 2 above). Components call `useTranslations('ui')` and fail at
+runtime without it.
 
-**Design tokens.** The `tokens` registry item (step 4), or the same twelve variables defined by
-hand in both themes and mapped in `@theme inline`. Without them classes like `border-critical`
-render with no colour. The playground's copy is `src/styles/semantic-tokens.css`; `pnpm
-tokens:check` keeps it equal to the registry item.
+**Design tokens.** Athene-X UI writes its defaults into `globals.css` under `@layer base`;
+the app overrides them in `:root` / `.dark` outside the layer.
 
 **i18n files for `locale-switcher`.** `src/i18n/config.ts` exporting `locales`, `Locale` and
 `src/i18n/actions.ts` exporting a `setLocale` server action, shaped like the playground's. The
@@ -156,9 +137,8 @@ single server instance; TTLs must be positive and finite, and repeated revocatio
 shorten the existing deadline. `decodeJwtPayload` reads a payload without verifying it.
 Run the core checks with Node 24 or later: `node --test "packages/core/tests/*.test.mjs"`.
 
-The playground's `/demo/<item>` pages document each registry item's usage and dependencies.
-`pnpm registry:check` audits those declarations and keeps demo files out of installed components.
-A clean consuming-app installation still needs verification against the app contract above.
+The playground's `/demo/<item>` pages document each reference component's usage and
+dependencies.
 
 ## Conventions
 
