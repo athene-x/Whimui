@@ -124,3 +124,68 @@ test('field-state helpers: invalid only once touched, message shapes, aria-descr
     'email-description email-error',
   );
 });
+
+const { combinedFieldRootState, fieldRootState } = await import('../src/form/field-state.ts');
+const { groupOptions, resolveSelectedOption } = await import('../src/form/options.ts');
+
+const meta = (overrides) => ({ isTouched: false, isValid: true, isDirty: false, errors: [], ...overrides });
+
+test('fieldRootState reports errors only once the field is touched and invalid', () => {
+  assert.deepEqual(fieldRootState(meta({ isValid: false, errors: ['Required'] })), {
+    invalid: false,
+    touched: false,
+    dirty: false,
+    errors: [],
+  });
+  assert.deepEqual(
+    fieldRootState(meta({ isTouched: true, isDirty: true, isValid: false, errors: ['Required'] })),
+    { invalid: true, touched: true, dirty: true, errors: [{ message: 'Required' }] },
+  );
+});
+
+test('combinedFieldRootState merges two fields and keeps errors of the invalid ones', () => {
+  const start = meta({ isTouched: true, isValid: false, errors: ['Pick a start date'] });
+  const end = meta({ isTouched: false, isValid: false, errors: ['Pick an end date'] });
+  assert.deepEqual(combinedFieldRootState([start, end, undefined]), {
+    invalid: true,
+    touched: true,
+    dirty: false,
+    errors: [{ message: 'Pick a start date' }],
+  });
+  assert.deepEqual(combinedFieldRootState([undefined, meta({ isDirty: true })]), {
+    invalid: false,
+    touched: false,
+    dirty: true,
+    errors: [],
+  });
+});
+
+test('resolveSelectedOption prefers fetched options, then the supplied option, then the last pick', () => {
+  const options = [{ value: 'u-1', label: 'Ann' }];
+  const selectedOption = { value: 'u-9', label: 'Dao (archived)' };
+  const lastSelection = { value: 'u-5', label: 'Eak' };
+  assert.equal(resolveSelectedOption('', { options }), null);
+  assert.equal(resolveSelectedOption(undefined, { options }), null);
+  assert.equal(resolveSelectedOption('u-1', { options, selectedOption }), options[0]);
+  assert.equal(resolveSelectedOption('u-9', { options, selectedOption, lastSelection }), selectedOption);
+  assert.equal(resolveSelectedOption('u-5', { options, selectedOption, lastSelection }), lastSelection);
+  assert.deepEqual(resolveSelectedOption('u-7', { options, selectedOption, lastSelection }), {
+    value: 'u-7',
+    label: 'u-7',
+  });
+});
+
+test('groupOptions keeps first-seen group order and ungrouped options together', () => {
+  const options = [
+    { value: 'a', group: 'Tasks' },
+    { value: 'b' },
+    { value: 'c', group: 'Users' },
+    { value: 'd', group: 'Tasks' },
+  ];
+  assert.deepEqual(groupOptions(options), [
+    { name: 'Tasks', options: [options[0], options[3]] },
+    { name: undefined, options: [options[1]] },
+    { name: 'Users', options: [options[2]] },
+  ]);
+  assert.deepEqual(groupOptions([]), []);
+});
