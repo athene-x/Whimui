@@ -5,22 +5,25 @@ import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { Button } from '@/components/athene-x/button';
+import { Form } from '@/components/form/form';
 import { useAppForm } from '@/hooks/use-app-form';
 
 import { saveTaskMutation } from '../queries';
-import { taskInputSchema, type Task } from '../schemas';
+import { createTaskInputSchema, type Task } from '../schemas';
 
 export function TaskForm({ task, onClose }: { task?: Task; onClose: () => void }) {
   const t = useTranslations('tasks');
   const mutation = useMutation(saveTaskMutation());
   const [submitError, setSubmitError] = useState<string>();
+  const schema = createTaskInputSchema({ title: t('invalidTitle') });
   const form = useAppForm({
     defaultValues: { title: task?.title ?? '', completed: task?.completed ?? false },
-    validators: { onChange: taskInputSchema },
+    validators: { onChange: schema },
     onSubmit: async ({ value, formApi }) => {
       setSubmitError(undefined);
       try {
-        await mutation.mutateAsync({ id: task?.id, input: taskInputSchema.parse(value) });
+        await mutation.mutateAsync({ id: task?.id, input: schema.parse(value) });
         onClose();
       } catch (error) {
         const result = toSubmitError<'title'>(error, t('failed'), {
@@ -33,65 +36,25 @@ export function TaskForm({ task, onClose }: { task?: Task; onClose: () => void }
   });
 
   return (
-    <form
-      className="panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void form.handleSubmit();
-      }}
-    >
-      <h2>{task ? t('edit') : t('add')}</h2>
-      <form.Field name="title">
-        {(field) => {
-          const invalid = field.state.meta.isTouched && !field.state.meta.isValid;
-          const serverError = field.state.meta.errorMap.onSubmit;
-          return (
-            <div className="field">
-              <label htmlFor="task-title">{t('name')}</label>
-              <input
-                id="task-title"
-                value={field.state.value}
-                maxLength={120}
-                required
-                onChange={(event) => field.handleChange(event.target.value)}
-                onBlur={field.handleBlur}
-                aria-invalid={invalid}
-                aria-describedby={invalid ? 'title-error' : undefined}
-              />
-              {invalid && (
-                <p id="title-error" role="alert">
-                  {typeof serverError === 'string' ? serverError : t('invalidTitle')}
-                </p>
-              )}
-            </div>
-          );
-        }}
-      </form.Field>
-      <form.Field name="completed">
-        {(field) => (
-          <label className="actions">
-            <input
-              type="checkbox"
-              checked={field.state.value}
-              onChange={(event) => field.handleChange(event.target.checked)}
-            />
-            {t('completed')}
-          </label>
-        )}
-      </form.Field>
-      {submitError && <p role="alert">{submitError}</p>}
+    <Form form={form} className="panel flex flex-col gap-4">
+      <h2 className="text-lg font-semibold">{task ? t('edit') : t('add')}</h2>
+      <form.AppField name="title">
+        {(field) => <field.TextField label={t('name')} maxLength={120} required />}
+      </form.AppField>
+      <form.AppField name="completed">
+        {(field) => <field.SwitchField label={t('completed')} />}
+      </form.AppField>
+      {submitError && (
+        <p role="alert" className="text-sm text-destructive">
+          {submitError}
+        </p>
+      )}
       <div className="actions">
-        <form.Subscribe selector={(state) => [state.canSubmit, state.isSubmitting]}>
-          {([canSubmit, isSubmitting]) => (
-            <button type="submit" disabled={!canSubmit || isSubmitting}>
-              {isSubmitting ? t('saving') : t('save')}
-            </button>
-          )}
-        </form.Subscribe>
-        <button type="button" onClick={onClose} disabled={mutation.isPending}>
+        <form.SubmitButton submittingText={t('saving')}>{t('save')}</form.SubmitButton>
+        <Button type="button" variant="outline" onClick={onClose} disabled={mutation.isPending}>
           {t('cancel')}
-        </button>
+        </Button>
       </div>
-    </form>
+    </Form>
   );
 }

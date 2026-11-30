@@ -1,7 +1,9 @@
 # App starter
 
-Copy this app when starting a frontend on the WhimUI stack. `playground` remains the
-registry preview; this app demonstrates application structure without a shared UI library.
+Copy this app when starting a frontend on the WhimUI stack. UI primitives come from the
+[Athene-X UI](https://github.com/athene-x/ui) registry and live in `src/components/athene-x`;
+`src/components/form` holds the glue that wires them to `@athene-x/whimui/form`. Copy both
+folders into a new app; neither library depends on the other.
 
 ```bash
 pnpm install
@@ -12,8 +14,9 @@ pnpm --filter starter check
 
 The Tasks feature demonstrates list/search/sort/pagination, create/edit/delete, Zod validation,
 TanStack Form, React Query invalidation, placeholder-safe page correction and API error mapping.
-Messages are Thai/English; switch language in the header. The native HTML/CSS is intentionally
-small so each consuming app can install and style its own shadcn components.
+Messages are Thai/English; switch language in the header. `/fields` shows every form field
+(text, number, masked, combobox, checkbox group, radio group, switch, date range) with validation
+and server error mapping.
 
 ## Structure and dependency direction
 
@@ -27,7 +30,9 @@ src/
     queries.ts             query keys/options and mutation invalidation
     schemas.ts             input validation and data types
     components/            feature screens and forms
-  components/              app-owned UI and shared presentation (add as needed)
+  components/athene-x/     UI primitives copied from the Athene-X UI registry
+  components/form/         form fields: Athene-X primitives wired to TanStack Form via core
+  lib/athene-x/            helpers the primitives need (cn, render, warn, mask)
   hooks/use-app-form.ts     app form configuration; register app fields here
   lib/api.ts               one configured browser API client
   providers/               app-wide providers
@@ -45,8 +50,8 @@ src/
 - Browser requests live in feature `api.ts` adapters, using `@/lib/api`. Server integration
   belongs in the server adapter. Query options own keys/caching; mutations await invalidation.
 - Use core subpath exports; import other workspaces by package name, not filesystem paths.
-- Business text belongs in messages. Components use the `tasks` namespace; registry components
-  can use the already loaded `ui` namespace. Override core messages when composing each locale.
+- Business text belongs in messages. Components use the `tasks` namespace; shared form
+  components can use the already loaded `ui` namespace. Override core messages when composing each locale.
 
 `pnpm lint` checks import/re-export/type-import/dynamic-import boundaries using the Babel
 TypeScript syntax tree and catches common direct HTTP calls outside adapters. It is an architectural
@@ -65,12 +70,12 @@ checkable. Next's `server-only` check protects transitive server imports during 
    There is no login, authorization, tenant isolation or session-expiry UI wired into this demo.
    Add server-side authorization to every protected operation; hiding UI is not authorization.
    When adding authentication, wire the 401/session-expired flow to the app's login routes.
-4. Initialize the app's own shadcn setup and install the components it needs. Base UI is required
-   if adopting the existing WhimUI registry items. Configure Tailwind/tokens and replace the demo
-   CSS. Keep UI primitives free of business dependencies.
+4. Add more primitives with `pnpm dlx shadcn add @athene-x/<name>` (the registry is set in
+   `components.json`). Override design tokens in `globals.css` outside `@layer base`. Keep UI
+   primitives free of business dependencies.
 5. Use Tasks as the reference for the first real feature, then remove the demo routes and messages.
    Add tests for the feature's actual behavior and a production build to the app's release checks.
 
 Do not copy `node_modules`, `.next` or generated Next type files. The boundary checker travels
 with the starter and derives its source root from its own location. This starter expects the
-workspace core package; publishing core/registry remains a separate task.
+workspace core package; publishing core remains a separate task.

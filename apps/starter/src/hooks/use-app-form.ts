@@ -3,9 +3,32 @@
 import { fieldContext, formContext } from '@athene-x/whimui/form';
 import { createFormHook } from '@tanstack/react-form';
 
+import { CheckboxGroupField } from '@/components/form/checkbox-group-field';
+import { ComboboxField } from '@/components/form/combobox-field';
+import { DateRangeField } from '@/components/form/date-range-field';
+import { EmailField, InputField, PasswordField, TextField } from '@/components/form/input-field';
+import { MaskedField } from '@/components/form/masked-field';
+import { NumberField } from '@/components/form/number-field';
+import { RadioGroupField } from '@/components/form/radio-group-field';
+import { SubmitButton } from '@/components/form/submit-button';
+import { SwitchField } from '@/components/form/switch-field';
+import { TextareaField } from '@/components/form/textarea-field';
+
 export const { useAppForm, withForm, withFieldGroup } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: {},
-  formComponents: {},
+  fieldComponents: {
+    CheckboxGroupField,
+    ComboboxField,
+    EmailField,
+    InputField,
+    MaskedField,
+    NumberField,
+    PasswordField,
+    RadioGroupField,
+    SwitchField,
+    TextareaField,
+    TextField,
+  },
+  formComponents: { DateRangeField, SubmitButton },
 });

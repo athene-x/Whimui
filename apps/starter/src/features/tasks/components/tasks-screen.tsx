@@ -11,6 +11,9 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+import { Button } from '@/components/athene-x/button';
+import { Input } from '@/components/athene-x/input';
+
 import { deleteTaskMutation, tasksQuery } from '../queries';
 import type { Task } from '../schemas';
 import { TaskForm } from './task-form';
@@ -40,17 +43,18 @@ export function TasksScreen() {
 
   return (
     <section>
-      <h1>{t('title')}</h1>
+      <h1 className="text-2xl font-semibold">{t('title')}</h1>
       <p>{t('demo')}</p>
       <div className="actions">
         <label htmlFor="task-search">{t('search')}</label>
-        <input
+        <Input
           id="task-search"
           type="search"
+          className="max-w-xs"
           value={list.searchInput}
-          onChange={(event) => list.setSearchInput(event.target.value)}
+          onValueChange={(value) => list.setSearchInput(value)}
         />
-        <button onClick={() => setEditor('new')}>{t('add')}</button>
+        <Button onClick={() => setEditor('new')}>{t('add')}</Button>
       </div>
       {editor !== null && (
         <TaskForm
@@ -63,7 +67,9 @@ export function TasksScreen() {
       {query.isError && (
         <div role="alert">
           <p>{describeError(query.error, {}, t('failed'))}</p>
-          <button onClick={() => void query.refetch()}>{t('retry')}</button>
+          <Button variant="outline" onClick={() => void query.refetch()}>
+            {t('retry')}
+          </Button>
         </div>
       )}
       {query.isPending ? (
@@ -77,7 +83,9 @@ export function TasksScreen() {
               <thead>
                 <tr>
                   <th aria-sort={list.sort?.descending ? 'descending' : 'ascending'}>
-                    <button onClick={() => list.toggleSort('title')}>{t('name')}</button>
+                    <Button variant="ghost" size="sm" onClick={() => list.toggleSort('title')}>
+                      {t('name')}
+                    </Button>
                   </th>
                   <th>{t('completed')}</th>
                   <th>
@@ -91,15 +99,22 @@ export function TasksScreen() {
                     <td>{task.title}</td>
                     <td>{task.completed ? t('completed') : t('pending')}</td>
                     <td className="actions">
-                      <button disabled={query.isPlaceholderData} onClick={() => setEditor(task)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={query.isPlaceholderData}
+                        onClick={() => setEditor(task)}
+                      >
                         {t('edit')}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         disabled={removal.isPending || query.isPlaceholderData}
                         onClick={() => remove(task)}
                       >
                         {t('remove')}
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -111,19 +126,21 @@ export function TasksScreen() {
               </tbody>
             </table>
             <nav className="actions" aria-label={t('title')}>
-              <button
+              <Button
+                variant="outline"
                 disabled={list.page <= 1 || query.isPlaceholderData}
                 onClick={() => list.setPage(list.page - 1)}
               >
                 {t('previous')}
-              </button>
+              </Button>
               <span>{t('page', { page: list.page, total: totalPages })}</span>
-              <button
+              <Button
+                variant="outline"
                 disabled={list.page >= totalPages || query.isPlaceholderData}
                 onClick={() => list.setPage(list.page + 1)}
               >
                 {t('next')}
-              </button>
+              </Button>
             </nav>
           </>
         )
