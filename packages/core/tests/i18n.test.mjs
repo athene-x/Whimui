@@ -46,3 +46,30 @@ test('dateRangeFromPreset ends the day before the same date repeats, or on the m
   assert.equal(iso('endOfYear', day(2026, 2, 10)), '2026-12-31');
   assert.deepEqual(dateRangeFromPreset(day(2026, 2, 10), 'endOfYear').from, day(2026, 2, 10));
 });
+
+const { isActivePath, stripBasePath, withBasePath } = await import('../src/i18n/paths.ts');
+
+test('withBasePath prefixes in-app paths only', () => {
+  assert.equal(withBasePath('', '/tasks'), '/tasks');
+  assert.equal(withBasePath('/t/acme', '/tasks'), '/t/acme/tasks');
+  assert.equal(withBasePath('/t/acme', '/'), '/t/acme');
+  assert.equal(withBasePath('/t/acme', '//cdn.example/x'), '//cdn.example/x');
+  assert.equal(withBasePath('/t/acme', 'https://example.com'), 'https://example.com');
+  assert.equal(withBasePath('/t/acme', '#top'), '#top');
+});
+
+test('stripBasePath removes the prefix only at a segment boundary', () => {
+  assert.equal(stripBasePath('', '/tasks'), '/tasks');
+  assert.equal(stripBasePath('/t/acme', '/t/acme'), '/');
+  assert.equal(stripBasePath('/t/acme', '/t/acme/tasks/1'), '/tasks/1');
+  assert.equal(stripBasePath('/t/acme', '/t/acme-two/tasks'), '/t/acme-two/tasks');
+});
+
+test('isActivePath matches the section by prefix and home only exactly', () => {
+  assert.equal(isActivePath('/', '/'), true);
+  assert.equal(isActivePath('/tasks', '/'), false);
+  assert.equal(isActivePath('/tasks/1', '/tasks'), true);
+  assert.equal(isActivePath('/tasks-archive', '/tasks'), false);
+  assert.equal(isActivePath('/t/acme', '/t/acme', '/t/acme'), true);
+  assert.equal(isActivePath('/t/acme/tasks', '/t/acme', '/t/acme'), false);
+});
