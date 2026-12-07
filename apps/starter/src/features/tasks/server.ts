@@ -53,7 +53,7 @@ export function listTasksResponse(request: Request) {
   if (sort !== 'title' && sort !== '-title') {
     return error(400, 'Tasks.InvalidSort', 'Only title sorting is supported.');
   }
-  if (params.has('filters')) {
+  if (params.has('filter') || params.has('filters')) {
     return error(400, 'Tasks.InvalidFilter', 'This example does not support filters.');
   }
   const search = (params.get('searchTerm') ?? '').trim().toLowerCase();

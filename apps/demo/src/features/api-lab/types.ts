@@ -3,7 +3,7 @@ export type Ping = { ok: boolean; at: string };
 export type ListEcho = {
   searchTerm: string | null;
   sort: string | null;
-  filters: string[];
+  filter: string | null;
   page: string | null;
   size: string | null;
 };

@@ -233,7 +233,8 @@ export const scenarios: Scenario[] = [
         searchTerm: '  hello ',
         sort: [{ field: 'title', descending: true }, { field: 'createdAt' }],
         filters: [
-          { field: 'status', operator: 'in', value: ['active', 'paused'] },
+          { field: 'status', operator: 'eq', value: 'active' },
+          { field: 'status', operator: 'eq', value: 'paused' },
           { field: 'name', operator: 'cn', value: 'x' },
           { field: 'empty', operator: 'eq', value: '' },
         ],
@@ -242,10 +243,11 @@ export const scenarios: Scenario[] = [
       });
       check.equal('searchTerm trimmed', echo.searchTerm, 'hello');
       check.equal('sort', echo.sort, '-title,createdAt');
-      check.equal('filters (empty value dropped)', echo.filters, [
-        'status:in:active,paused',
-        'name:cn:x',
-      ]);
+      check.equal(
+        'filter (empty value dropped)',
+        echo.filter,
+        "(status eq 'active' or status eq 'paused') and contains(name,'x')",
+      );
       check.equal('page', echo.page, '2');
       check.equal('size', echo.size, '10');
       return check.outcome();

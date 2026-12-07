@@ -9,7 +9,7 @@ registerHooks({
   },
 });
 
-const { FIRST_PAGE, MAX_LIST_SIZE, nextPageParam, toListSearchParams } =
+const { FIRST_PAGE, MAX_LIST_SIZE, nextPageParam, toFilterExpression, toListSearchParams } =
   await import('../src/list-query/list-query.ts');
 const { createListQueryState, filterValues, listQueryReducer, sortDirection, toListQueryParams } =
   await import('../src/list-query/list-query-state.ts');
@@ -24,17 +24,17 @@ test('toListSearchParams encodes the ListQueryRequest contract', () => {
     searchTerm: '  hello ',
     sort: [{ field: 'title', descending: true }, { field: 'createdAt' }],
     filters: [
-      { field: 'status', operator: 'in', value: ['active', 'paused'] },
+      { field: 'status', operator: 'eq', value: 'active' },
       { field: 'name', operator: 'cn', value: 'x' },
       { field: 'empty', operator: 'eq', value: '' },
-      { field: 'none', operator: 'in', value: [] },
     ],
     page: 2,
     size: 10,
   });
   assert.equal(params.get('searchTerm'), 'hello');
   assert.equal(params.get('sort'), '-title,createdAt');
-  assert.deepEqual(params.getAll('filters'), ['status:in:active,paused', 'name:cn:x']);
+  assert.equal(params.get('filter'), "status eq 'active' and contains(name,'x')");
+  assert.equal(params.has('filters'), false);
   assert.equal(params.get('page'), '2');
   assert.equal(params.get('size'), '10');
 
@@ -146,16 +146,16 @@ test('reset restores the given state with a normalized size', () => {
   assert.equal(reduce(dirty, { type: 'reset', state: { ...initial, size: -1 } }).size, 20);
 });
 
-test('toListQueryParams sends one sort term, "in" filters, and omits an empty search', () => {
+test('toListQueryParams sends one sort term, "eq" filters, and omits an empty search', () => {
   const state = reduce(
     createListQueryState({ sort: { field: 'name', descending: true }, size: 10 }),
-    { type: 'filter', field: 'status', values: ['a', 'b'] },
+    { type: 'filter', field: 'status', values: ['a'] },
     { type: 'page', page: 2 },
   );
   assert.deepEqual(toListQueryParams(state), {
     searchTerm: undefined,
     sort: [{ field: 'name', descending: true }],
-    filters: [{ field: 'status', operator: 'in', value: ['a', 'b'] }],
+    filters: [{ field: 'status', operator: 'eq', value: 'a' }],
     page: 2,
     size: 10,
   });
@@ -196,4 +196,50 @@ test('pageRange tolerates out-of-range and non-finite input', () => {
   assert.deepEqual(pageRange(Number.NaN, 3), [1, 2, 3]);
   assert.deepEqual(pageRange(2.7, 3.9), [1, 2, 3]);
   assert.deepEqual(pageRange(5, 10, Number.NaN), [1, 'ellipsis', 4, 5, 6, 'ellipsis', 10]);
+});
+
+test('toListQueryParams sends every value of a field as an "eq" term', () => {
+  const state = reduce(createListQueryState(), {
+    type: 'filter',
+    field: 'role',
+    values: ['r1', '', 'r2'],
+  });
+  assert.deepEqual(toListQueryParams(state).filters, [
+    { field: 'role', operator: 'eq', value: 'r1' },
+    { field: 'role', operator: 'eq', value: 'r2' },
+  ]);
+  assert.equal(
+    toListSearchParams(toListQueryParams(state)).get('filter'),
+    "(role eq 'r1' or role eq 'r2')",
+  );
+});
+
+test('toFilterExpression joins fields with "and" and the values of one field with "or"', () => {
+  assert.equal(toFilterExpression([]), '');
+  assert.equal(toFilterExpression([{ field: 'status', operator: 'eq', value: '' }]), '');
+  assert.equal(
+    toFilterExpression([
+      { field: 'status', operator: 'eq', value: 'Todo' },
+      { field: 'assignee', operator: 'eq', value: '3f2504e0-4f89-11d3-9a0c-0305e82c3301' },
+      { field: 'status', operator: 'eq', value: 'Done' },
+      { field: 'status', operator: 'eq', value: 'Todo' },
+    ]),
+    "(status eq 'Todo' or status eq 'Done') and assignee eq '3f2504e0-4f89-11d3-9a0c-0305e82c3301'",
+  );
+  assert.equal(
+    toFilterExpression([
+      { field: 'status', operator: 'ne', value: 'Done' },
+      { field: 'dueDate', operator: 'lt', value: '2026-01-31' },
+      { field: 'dueDate', operator: 'ge', value: '2026-01-01' },
+    ]),
+    "status ne 'Done' and dueDate lt '2026-01-31' and dueDate ge '2026-01-01'",
+  );
+  assert.equal(
+    toFilterExpression([
+      { field: 'name', operator: 'cn', value: "O'Brien" },
+      { field: 'type', operator: 'sw', value: 'image/' },
+      { field: 'file', operator: 'ew', value: '.pdf' },
+    ]),
+    "contains(name,'O''Brien') and startswith(type,'image/') and endswith(file,'.pdf')",
+  );
 });

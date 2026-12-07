@@ -24,10 +24,12 @@ export function pageOf(
   let items = empty ? [] : demoRows;
   if (searchTerm)
     items = items.filter((row) => row.name.toLowerCase().includes(searchTerm.toLowerCase()));
-  for (const filter of filters ?? []) {
-    if (filter.operator === 'in')
-      items = items.filter((row) => filter.value.includes(row[filter.field]));
-  }
+  const selected = Map.groupBy(
+    (filters ?? []).filter((filter) => filter.operator === 'eq'),
+    (filter) => filter.field,
+  );
+  for (const [field, terms] of selected)
+    items = items.filter((row) => terms.some((term) => term.value === row[field]));
   const [first] = sort ?? [];
   if (first)
     items = [...items].sort(

@@ -68,7 +68,7 @@ export async function handleMockApi(request: Request, context: MockRouteContext)
       return json({
         searchTerm: url.searchParams.get('searchTerm'),
         sort: url.searchParams.get('sort'),
-        filters: url.searchParams.getAll('filters'),
+        filter: url.searchParams.get('filter'),
         page: url.searchParams.get('page'),
         size: url.searchParams.get('size'),
       });

@@ -100,7 +100,7 @@ export function toListQueryParams<TSortField extends string, TFilterField extend
   return {
     searchTerm: state.searchTerm || undefined,
     sort: state.sort ? [state.sort] : [],
-    filters: state.filters.map(toFilterTerm),
+    filters: state.filters.flatMap(toFilterTerm),
     page: state.page,
     size: state.size,
   };
@@ -135,6 +135,6 @@ function replaceFilter<TFilterField extends string>(
 function toFilterTerm<TFilterField extends string>({
   field,
   values,
-}: SelectedFilter<TFilterField>): FilterTerm<TFilterField> {
-  return { field, operator: 'in', value: values };
+}: SelectedFilter<TFilterField>): FilterTerm<TFilterField>[] {
+  return values.filter(Boolean).map((value) => ({ field, operator: 'eq', value }));
 }

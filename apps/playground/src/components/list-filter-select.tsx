@@ -10,7 +10,7 @@ export type ListFilterSelectProps<TField extends string> = Omit<
   field: TField;
 };
 
-/** Single-value filter bound to a `useListQuery` field (sent as `field:in:value`). */
+/** Single-value filter bound to a `useListQuery` field (sent as `field eq 'value'`). */
 export function ListFilterSelect<TField extends string>({
   list,
   field,

@@ -1,5 +1,16 @@
 # @athene-x/whimui
 
+## 0.4.0
+
+### Minor Changes
+
+- List filters are sent as one `filter` expression in the OData `$filter` subset of `ListQueryRequest` (Athenex.Whimclean 2.1), replacing the repeated `filters=field:op:value` parameter: `filter=(status eq 'Todo' or status eq 'Done') and contains(name,'x')`. Terms of different fields are joined with `and`; `eq` terms of the same field are joined with `or`, so a field set to several values matches any of them. The `in` operator is gone from `FilterOperator`, and `FilterTerm.value` is always a single string. `toFilterExpression` is exported for building the expression directly. The API must run Whimclean 2.1 or later, and an endpoint must allow `or` for a field before several values are sent for it.
+
+### Patch Changes
+
+- f4c0813: Add `withBasePath`, `stripBasePath` and `isActivePath` to `./i18n` for links, breadcrumbs and navigation under a base path (such as `/t/<tenant>`).
+- 84500c4: Add `useFieldState`, `fieldRootState` and `combinedFieldRootState` to `./form` for wiring TanStack field meta into a Base UI `Field` (`invalid`, `touched`, `dirty`) and `FieldError` (`errors`), plus `resolveSelectedOption` and `groupOptions`. Add `fromIsoDate`, `fromIsoDateRange`, `toIsoDateRange` and `dateRangeFromPreset` to `./i18n`; a month or year preset ends the day before the same date repeats, or on the month end when that date does not exist (31 Jan + 1 month ends 28 Feb).
+
 ## 0.3.0
 
 ### Minor Changes
