@@ -104,7 +104,7 @@ export function filterTermsToNode(filters: readonly FilterTerm[]): FilterNode {
 const FIELD_NAME = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/;
 
 export function toODataFilter(node: FilterNode): string {
-  const normalized = normalizeFilter(node);
+  const normalized = normalizeFilter(node, true);
   return normalized ? writeFilter(normalized) : '';
 }
 
@@ -120,7 +120,7 @@ function groupChildren(group: FilterGroup): FilterNode[] {
   return 'and' in group ? group.and : group.or;
 }
 
-function normalizeFilter(node: FilterNode): FilterNode | undefined {
+function normalizeFilter(node: FilterNode, root = false): FilterNode | undefined {
   if (isTerm(node)) {
     if (!node.value) return undefined;
     if (!FIELD_NAME.test(node.field)) throw new Error(`Invalid filter field name: "${node.field}"`);
@@ -138,8 +138,9 @@ function normalizeFilter(node: FilterNode): FilterNode | undefined {
     }
   }
   if (children.length === 0) return undefined;
-  // A lone group of the other kind stays wrapped, so a lone "or" keeps its parentheses.
-  if (children.length === 1 && isTerm(children[0])) return children[0];
+  // Only at the root does a lone group of the other kind stay wrapped, so the legacy
+  // "(role eq 'r1' or role eq 'r2')" keeps its parentheses.
+  if (children.length === 1 && (!root || isTerm(children[0]))) return children[0];
   return kind === 'and' ? { and: children } : { or: children };
 }
 

@@ -561,3 +561,20 @@ test('toListSearchParams joins flat filters and the tree with one "and", through
   assert.equal(toListSearchParams(params, { serializeFilter: () => 'custom' }).get('filter'), 'custom');
   assert.equal(toListSearchParams({ filter: { and: [] } }).has('filter'), false);
 });
+
+test('toODataFilter unwraps lone groups below the root so parents can flatten them', () => {
+  const t = (field) => ({ field, operator: 'eq', value: '1' });
+  assert.equal(
+    toODataFilter({ or: [{ and: [{ or: [t('a'), t('b')] }] }, t('c')] }),
+    "a eq '1' or b eq '1' or c eq '1'",
+  );
+  assert.equal(
+    toODataFilter({
+      and: [
+        t('w'),
+        { or: [{ field: 'x', operator: 'eq', value: '' }, { and: [t('y'), t('z')] }] },
+      ],
+    }),
+    "w eq '1' and y eq '1' and z eq '1'",
+  );
+});
