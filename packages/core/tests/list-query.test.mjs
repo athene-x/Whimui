@@ -290,3 +290,92 @@ test('toListQueryParams sends ranges as ge/le, and lt the next day for endExclus
     { field: 'amount', operator: 'le', value: '99.5' },
   ]);
 });
+
+const { assertListUrlFields, listStateFromSearchParams, listStateToSearchParams, listUrlMode } =
+  await import('../src/list-query/list-query-url.ts');
+
+const urlConfig = {
+  size: 10,
+  sort: { field: 'title' },
+  filters: [{ field: 'status', values: ['Todo'] }],
+  sortFields: ['title', 'dueDate'],
+  filterFields: ['status'],
+  rangeFields: ['dueDate'],
+};
+
+test('an untouched list has an empty query string; changes are written readably', () => {
+  const initial = createListQueryState(urlConfig);
+  assert.equal(listStateToSearchParams(initial, urlConfig).toString(), '');
+  const changed = reduce(
+    initial,
+    { type: 'search', searchTerm: 'report' },
+    { type: 'sort', sort: { field: 'dueDate', descending: true } },
+    { type: 'filter', field: 'status', values: ['Todo', 'Done'] },
+    { type: 'range', field: 'dueDate', from: '2026-01-01', to: '' },
+    { type: 'page', page: 2 },
+  );
+  const params = listStateToSearchParams(changed, urlConfig);
+  assert.equal(
+    params.toString(),
+    'q=report&sort=-dueDate&page=2&status=Todo&status=Done&dueDate=2026-01-01..',
+  );
+  assert.deepEqual(listStateFromSearchParams(params, urlConfig), changed);
+});
+
+test('cleared defaults survive a round trip as empty values', () => {
+  const cleared = reduce(
+    createListQueryState(urlConfig),
+    { type: 'filter', field: 'status', values: [] },
+    { type: 'sort', sort: undefined },
+  );
+  const params = listStateToSearchParams(cleared, urlConfig);
+  assert.equal(params.toString(), 'sort=&status=');
+  assert.deepEqual(listStateFromSearchParams(params, urlConfig), cleared);
+});
+
+test('parsing ignores unknown fields, bad numbers, malformed ranges and duplicate values', () => {
+  const state = listStateFromSearchParams(
+    new URLSearchParams(
+      'sort=secret&page=-1&size=500&status=Todo&status=Todo&status=&owner=me&dueDate=1..2..3',
+    ),
+    urlConfig,
+  );
+  assert.deepEqual(state.sort, { field: 'title' });
+  assert.equal(state.page, 1);
+  assert.equal(state.size, 100);
+  assert.deepEqual(state.filters, [{ field: 'status', values: ['Todo'] }]);
+  assert.deepEqual(state.ranges, []);
+  for (const bad of ['2026-01-01', '..']) {
+    const parsed = listStateFromSearchParams(new URLSearchParams({ dueDate: bad }), urlConfig);
+    assert.deepEqual(parsed.ranges, [], bad);
+  }
+  assert.equal(
+    listStateFromSearchParams(new URLSearchParams('page=2.5'), urlConfig).page,
+    1,
+    'non-integer page',
+  );
+});
+
+test('without declared fields, nothing of that kind is read from the URL', () => {
+  const state = listStateFromSearchParams(
+    new URLSearchParams('sort=title&status=Todo&dueDate=1..2&q=x'),
+    {},
+  );
+  assert.equal(state.sort, undefined);
+  assert.deepEqual(state.filters, []);
+  assert.deepEqual(state.ranges, []);
+  assert.equal(state.searchTerm, 'x');
+});
+
+test('reserved names cannot be filter or range fields', () => {
+  assert.throws(() => assertListUrlFields({ filterFields: ['page'] }), /page/);
+  assert.throws(() => assertListUrlFields({ rangeFields: ['q'] }), /"q"/);
+  assert.doesNotThrow(() => assertListUrlFields(urlConfig));
+});
+
+test('page, size and sort changes push; search, filter, range and reset replace', () => {
+  for (const type of ['page', 'size', 'pagination', 'sort', 'toggleSort'])
+    assert.equal(listUrlMode({ type }), 'push', type);
+  for (const type of ['search', 'filter', 'range', 'reset'])
+    assert.equal(listUrlMode({ type }), 'replace', type);
+});
