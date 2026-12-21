@@ -11,8 +11,12 @@ registerHooks({
 
 const { decodeJwtPayload } = await import('../src/auth/jwt.ts');
 const { verifyLogoutToken, LogoutTokenError } = await import('../src/auth/logout-token.ts');
-const { revokeKeycloakSession, isKeycloakSessionRevoked } =
-  await import('../src/auth/revoked-sessions.ts');
+const {
+  revokeKeycloakSession,
+  isKeycloakSessionRevoked,
+  memoryRevokedSessionStore,
+  revocationDeadline,
+} = await import('../src/auth/revoked-sessions.ts');
 const { handleBackchannelLogout } = await import('../src/auth/backchannel-logout.ts');
 
 const event = 'http://schemas.openid.net/event/backchannel-logout';
@@ -242,4 +246,108 @@ test('back-channel logout handler revokes the session and answers per spec', asy
   });
   assert.equal(missing.status, 400);
   assert.equal((await missing.json()).error, 'invalid_request');
+});
+
+const logoutPost = async (sid) =>
+  new Request('http://web.internal/api/auth/backchannel-logout', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ logout_token: await sign({ ...claims(), sid }) }),
+  });
+
+test('the memory store shares its list with revokeKeycloakSession and never shortens', async (t) => {
+  let time = now * 1000;
+  t.mock.method(Date, 'now', () => time);
+  const sid = crypto.randomUUID();
+  await memoryRevokedSessionStore.revoke(sid, time + 100_000);
+  assert.equal(isKeycloakSessionRevoked(sid), true);
+  await memoryRevokedSessionStore.revoke(sid, time + 1_000);
+  time += 50_000;
+  assert.equal(await memoryRevokedSessionStore.isRevoked(sid), true);
+  time += 50_000;
+  assert.equal(await memoryRevokedSessionStore.isRevoked(sid), false);
+
+  const kept = crypto.randomUUID();
+  await memoryRevokedSessionStore.revoke(kept, time + 100_000);
+  for (const until of [NaN, Infinity, -Infinity]) {
+    assert.throws(() => memoryRevokedSessionStore.revoke(kept, until), RangeError);
+  }
+  assert.equal(isKeycloakSessionRevoked(kept), true, 'an invalid deadline clears nothing');
+
+  const other = crypto.randomUUID();
+  revokeKeycloakSession(other, 10);
+  assert.equal(await memoryRevokedSessionStore.isRevoked(other), true);
+});
+
+test('revocationDeadline turns a TTL into an epoch deadline and rejects invalid TTLs', (t) => {
+  t.mock.method(Date, 'now', () => now * 1000);
+  assert.equal(revocationDeadline(60), now * 1000 + 60_000);
+  for (const ttl of [0, -1, NaN, Infinity, Number.MAX_VALUE]) {
+    assert.throws(() => revocationDeadline(ttl), RangeError);
+  }
+});
+
+test('back-channel logout writes to the given store before onLogout and the 200', async (t) => {
+  const { verifier } = setup(t);
+  const sid = crypto.randomUUID();
+  const order = [];
+  const store = {
+    revoke: async (revokedSid, until) => {
+      await Promise.resolve();
+      order.push(['revoke', revokedSid, until]);
+    },
+    isRevoked: () => false,
+  };
+  const response = await handleBackchannelLogout(await logoutPost(sid), {
+    verifier,
+    revokeForSeconds: 60,
+    store,
+    onLogout: () => order.push(['onLogout']),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(order, [['revoke', sid, now * 1000 + 60_000], ['onLogout']]);
+  assert.equal(isKeycloakSessionRevoked(sid), false, 'the memory store is left alone');
+});
+
+test('a failing store fails the request: no 200 and no onLogout', async (t) => {
+  const { verifier } = setup(t);
+  let loggedOut = false;
+  const store = {
+    revoke: async () => {
+      throw new Error('redis down');
+    },
+    isRevoked: () => false,
+  };
+  await assert.rejects(
+    handleBackchannelLogout(await logoutPost(crypto.randomUUID()), {
+      verifier,
+      revokeForSeconds: 60,
+      store,
+      onLogout: () => {
+        loggedOut = true;
+      },
+    }),
+    /redis down/,
+  );
+  assert.equal(loggedOut, false);
+});
+
+test('an invalid revokeForSeconds throws before the store is called', async (t) => {
+  const { verifier } = setup(t);
+  let called = false;
+  const store = {
+    revoke: () => {
+      called = true;
+    },
+    isRevoked: () => false,
+  };
+  await assert.rejects(
+    handleBackchannelLogout(await logoutPost(crypto.randomUUID()), {
+      verifier,
+      revokeForSeconds: 0,
+      store,
+    }),
+    RangeError,
+  );
+  assert.equal(called, false);
 });

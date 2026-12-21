@@ -137,9 +137,27 @@ redirect are better-auth's job (`genericOAuth` with its `keycloak` provider and
 back-channel logout profile: `events`, `sid`, no `nonce`, issued within the last five minutes
 with 60 seconds of clock skew; `exp` is validated when present and `jti` replay detection is
 not implemented. `handleBackchannelLogout` wraps it for the route handler and revokes the
-session. `revokeKeycloakSession` keeps its list in process memory, so it only works for a
-single server instance; TTLs must be positive and finite, and repeated revocations never
-shorten the existing deadline. `decodeJwtPayload` reads a payload without verifying it.
+session in a `RevokedSessionStore` (its `store` option). The default,
+`memoryRevokedSessionStore`, is the same process-memory list that `revokeKeycloakSession` and
+`isKeycloakSessionRevoked` use: it works for a single instance only and is emptied by every
+restart, so a session ended before a deploy is accepted again after it. To keep revocations
+across instances and restarts, pass a shared store and check sessions against that same store:
+
+```ts
+// Sketch for node-redis 4+ on Redis 7+ (untested; ioredis differs): the kit validates the TTL and passes an epoch-ms deadline; the store keeps the later one.
+export const revokedSessions: RevokedSessionStore = {
+  async revoke(sid, until) {
+    const key = `revoked-sid:${sid}`;
+    const ttl = Math.ceil((until - Date.now()) / 1000);
+    await redis.multi().set(key, '1', { NX: true, EX: ttl }).expire(key, ttl, 'GT').exec();
+  },
+  isRevoked: async (sid) => (await redis.exists(`revoked-sid:${sid}`)) === 1,
+};
+```
+
+TTLs must be positive and finite (`revocationDeadline` throws `RangeError`, checked before the
+token is read), and a store must never shorten an existing deadline. A failing store propagates
+out of `handleBackchannelLogout`, so Keycloak gets no 200 and `onLogout` does not run. `decodeJwtPayload` reads a payload without verifying it.
 Run the core checks with Node 24 or later: `node --test "packages/core/tests/*.test.mjs"`.
 
 The playground's `/demo/<item>` pages document each reference component's usage and

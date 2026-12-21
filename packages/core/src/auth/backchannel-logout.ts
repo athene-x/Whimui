@@ -4,12 +4,22 @@ import {
   type LogoutTokenVerifier,
   verifyLogoutToken,
 } from './logout-token';
-import { revokeKeycloakSession } from './revoked-sessions';
+import {
+  memoryRevokedSessionStore,
+  type RevokedSessionStore,
+  revocationDeadline,
+} from './revoked-sessions';
 
 export type BackchannelLogoutOptions = {
   verifier: LogoutTokenVerifier;
   /** How long to remember the revoked session: the realm's SSO session max lifespan. */
   revokeForSeconds: number;
+  /**
+   * Where to remember the revocation; defaults to this process's memory. Pass a shared store
+   * when the app runs several instances or must survive restarts, and check sessions against
+   * the same store. A store failure propagates, so Keycloak gets no 200.
+   */
+  store?: RevokedSessionStore;
   /** Runs after the session is revoked, e.g. to delete the app's own session row. */
   onLogout?: (token: LogoutToken) => void | Promise<void>;
 };
@@ -21,8 +31,16 @@ export type BackchannelLogoutOptions = {
  */
 export async function handleBackchannelLogout(
   request: Request,
-  { verifier, revokeForSeconds, onLogout }: BackchannelLogoutOptions,
+  {
+    verifier,
+    revokeForSeconds,
+    store = memoryRevokedSessionStore,
+    onLogout,
+  }: BackchannelLogoutOptions,
 ): Promise<Response> {
+  // Checked up front: a bad TTL is a configuration error, not a bad request.
+  revocationDeadline(revokeForSeconds);
+
   const token = await readLogoutToken(request);
   if (!token) return reject('logout_token is required');
 
@@ -34,7 +52,7 @@ export async function handleBackchannelLogout(
     throw error;
   }
 
-  revokeKeycloakSession(logout.sid, revokeForSeconds);
+  await store.revoke(logout.sid, revocationDeadline(revokeForSeconds));
   await onLogout?.(logout);
   return new Response(null, { status: 200, headers: NO_STORE });
 }
