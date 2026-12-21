@@ -134,7 +134,9 @@ Declare what the URL may carry with `sortFields`, `filterFields` and `rangeField
 in the URL, an invalid `page` or `size`, or a malformed range is ignored, and an action on an
 undeclared field throws. Defaults are left out of the URL; a cleared default is written empty
 (`status=`). Page, size and sort changes add a history entry so Back steps through them; search,
-filters, ranges, `reset` and `useListTable`'s page correction replace it. `q`, `sort`, `page`
+filters, ranges, `reset` and `useListTable`'s page correction replace it. Query keys that are not
+the list's (`tab`, `callbackUrl`, utm keys) are kept, and an action that changes nothing does
+not navigate. `q`, `sort`, `page`
 and `size` are reserved. `listStateFromSearchParams` reads the same state on the server. Without
 `url` the list keeps its state in memory as before. Ranges: `setRange(field, { from, to })` and
 `getRange(field)` send `ge`/`le`; declare a timestamp field as
