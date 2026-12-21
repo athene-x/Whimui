@@ -1,4 +1,4 @@
-import type { FilterTerm, ListQueryParams, SortTerm } from './list-query';
+import type { FilterNode, FilterTerm, ListQueryParams, SortTerm } from './list-query';
 
 import { FIRST_PAGE, MAX_LIST_SIZE } from './list-query';
 
@@ -153,6 +153,14 @@ export function toListQueryParams<
     page: state.page,
     size: state.size,
   };
+}
+
+/** Adds a fixed condition, which no user action changes, to the params. It never reaches the URL. */
+export function withFixedFilter<TSortField extends string, TFilterField extends string>(
+  params: ListQueryParams<TSortField, TFilterField>,
+  filter: FilterNode<TFilterField> | undefined,
+): ListQueryParams<TSortField, TFilterField> {
+  return filter ? { ...params, filter } : params;
 }
 
 export function sortDirection(

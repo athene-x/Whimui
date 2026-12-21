@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react';
 
-import type { ListQueryParams, SortTerm } from './list-query';
+import type { FilterNode, ListQueryParams, SortTerm } from './list-query';
 import type { ListPage } from './list-query-table';
 
 import {
@@ -25,6 +25,7 @@ import {
   rangeValue,
   sortDirection,
   toListQueryParams,
+  withFixedFilter,
 } from './list-query-state';
 import {
   type ListUrlAdapter,
@@ -53,6 +54,12 @@ export type ListQueryOptions<
   rangeFields?: readonly TRangeField[] | Partial<Record<TRangeField, RangeFieldOptions>>;
   /** Keep the list's state in the page URL. Read once, on mount, like the defaults. */
   url?: ListUrlAdapter;
+  /**
+   * A condition every request carries, such as `{ or: [...] }`, combined with the user's filters
+   * by `and`. It is not state: it never reaches the URL and no action changes it. Changing its
+   * content changes `params`; a new object literal with the same content does not.
+   */
+  filter?: FilterNode<TFilterField | TRangeField>;
 };
 
 export type ListQuery<
@@ -214,7 +221,18 @@ export function useListQuery<
     [apply],
   );
 
-  const params = useMemo(() => toListQueryParams(state, config.rangeOptions), [state, config]);
+  const filterKey = options.filter ? JSON.stringify(options.filter) : '';
+  // Keyed on the content, so an object literal rebuilt every render keeps `params` stable.
+  const fixedFilter = useMemo(
+    () =>
+      filterKey ? (JSON.parse(filterKey) as FilterNode<TFilterField | TRangeField>) : undefined,
+    [filterKey],
+  );
+
+  const params = useMemo(
+    () => withFixedFilter(toListQueryParams(state, config.rangeOptions), fixedFilter),
+    [state, config, fixedFilter],
+  );
 
   return useMemo(
     () => ({

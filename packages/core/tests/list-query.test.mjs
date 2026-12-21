@@ -25,6 +25,7 @@ const {
   rangeValue,
   sortDirection,
   toListQueryParams,
+  withFixedFilter,
 } = await import('../src/list-query/list-query-state.ts');
 const { toListPage, toPaginationState, toSortTerm, toSortingState } =
   await import('../src/list-query/list-query-table.ts');
@@ -576,5 +577,25 @@ test('toODataFilter unwraps lone groups below the root so parents can flatten th
       ],
     }),
     "w eq '1' and y eq '1' and z eq '1'",
+  );
+});
+
+test('withFixedFilter adds the fixed condition to the params without touching user filters', () => {
+  const params = toListQueryParams(
+    listQueryReducer(createListQueryState(), { type: 'filter', field: 'status', values: ['Todo'] }),
+  );
+  assert.equal(withFixedFilter(params, undefined), params);
+  const fixed = {
+    or: [
+      { field: 'owner', operator: 'eq', value: 'me' },
+      { field: 'shared', operator: 'eq', value: 'true' },
+    ],
+  };
+  const merged = withFixedFilter(params, fixed);
+  assert.deepEqual(merged.filters, params.filters);
+  assert.equal(merged.filter, fixed);
+  assert.equal(
+    toListSearchParams(merged).get('filter'),
+    "status eq 'Todo' and (owner eq 'me' or shared eq 'true')",
   );
 });

@@ -142,6 +142,17 @@ and `size` are reserved. `listStateFromSearchParams` reads the same state on the
 `getRange(field)` send `ge`/`le`; declare a timestamp field as
 `rangeFields: { createdAt: { endExclusive: true } }` to send `lt` the day after an ISO date `to`.
 
+**Filter trees.** `ListQueryParams.filter` carries nested conditions as data, such as
+`{ or: [{ field: 'status', operator: 'eq', value: 'Active' }, { and: [{ field: 'owner', operator: 'eq', value: 'me' }, { field: 'shared', operator: 'eq', value: 'true' }] }] }`,
+and `toListSearchParams` writes it as `status eq 'Active' or (owner eq 'me' and shared eq 'true')`.
+Flat `filters` and ranges keep their strings and are joined to the tree with one top-level `and`.
+Pass `filter` to `useListQuery` for a fixed condition (a "mine or shared" rule): it appears in
+`list.params`, never in the URL, and no action changes it; `params` keeps its identity while the
+filter's content is the same. `toODataFilter` and `filterTermsToNode` are exported, field names must
+be identifiers (dotted paths allowed) or the serializer throws, and `toListSearchParams(params, {
+serializeFilter })` replaces the OData output for another dialect. On a Whimclean API, filtering
+across `or` needs `AllowOrAcross` and `ApplyFilter`.
+
 **Server-only modules.** `@athene-x/whimui/auth` uses WebCrypto, `jose` and
 `better-auth/cookies`; import it from route handlers and middleware only, and install `jose`
 and `better-auth` if you import it at all. Login, token refresh and the front-channel logout
