@@ -150,9 +150,9 @@ export function authorizeWith(getAccessToken: AccessTokenProvider) {
 export function toApiError({ error }: BeforeErrorState): Error {
   if (isHTTPError(error)) {
     const { status } = error.response;
-    const body = isApiErrorBody(error.data)
-      ? error.data
-      : apiErrorBody('Web.UnexpectedResponse', `The API answered ${status} without an error body.`);
+    const body =
+      parseApiErrorBody(error.data) ??
+      apiErrorBody('Web.UnexpectedResponse', `The API answered ${status} without an error body.`);
     return new ApiError(status, body, { cause: error, data: error.data });
   }
 
@@ -169,6 +169,37 @@ export function toApiError({ error }: BeforeErrorState): Error {
   return error;
 }
 
+/**
+ * Reads the API's error envelope leniently: `errors` and a detail's `field` may be missing
+ * (serializers that omit nulls) and count as `null`; details without a string `code` and
+ * `description` are dropped. `null` when `data` has no string `code` and `description`.
+ */
+export function parseApiErrorBody(data: unknown): ApiErrorBody | null {
+  if (!isRecord(data) || typeof data.code !== 'string' || typeof data.description !== 'string') {
+    return null;
+  }
+  const errors = data.errors ?? null;
+  if (errors !== null && !Array.isArray(errors)) return null;
+  return {
+    code: data.code,
+    description: data.description,
+    errors: errors === null ? null : errors.flatMap(parseApiErrorDetail),
+  };
+}
+
+function parseApiErrorDetail(data: unknown): ApiErrorDetail[] {
+  if (!isRecord(data) || typeof data.code !== 'string' || typeof data.description !== 'string') {
+    return [];
+  }
+  const field = typeof data.field === 'string' ? data.field : null;
+  return [{ code: data.code, description: data.description, field }];
+}
+
+function isRecord(data: unknown): data is Record<string, unknown> {
+  return typeof data === 'object' && data !== null && !Array.isArray(data);
+}
+
+/** Strict check: every key of the envelope and its details is present with its declared type. */
 export function isApiErrorBody(data: unknown): data is ApiErrorBody {
   return (
     typeof data === 'object' &&

@@ -107,7 +107,11 @@ credentials, timeouts, retries, and hooks. Retries default to `0` so React Query
 the retry policy. Use `normalizeError(state)` to adapt another backend's error format;
 the browser's `onUnauthorized` callback still runs first on a 401. App `beforeError`
 hooks run after normalization. The default `ApiError.data` preserves the original HTTP
-error response data. The top-level `beforeRequest` option remains supported and runs
+error response data. The default normalizer reads the envelope with `parseApiErrorBody`, which
+accepts a missing `errors` or detail `field` as `null` (APIs that serialize with
+`WhenWritingNull`) and drops details without a string `code` and `description`; only a body
+without a string `code` and `description` becomes `Web.UnexpectedResponse`. `isApiErrorBody`
+stays a strict type guard. The top-level `beforeRequest` option remains supported and runs
 before `hooks.beforeRequest`.
 
 **Paged query results.** When retaining previous results with React Query, pass its

@@ -95,3 +95,79 @@ test('server client fails with 401 before sending when there is no token', async
   });
   assert.equal(sent, false);
 });
+
+const { parseApiErrorBody, isApiErrorBody } = await import('../src/api/api.ts');
+
+test('an envelope whose serializer omits null "errors" and "field" keeps its code', async () => {
+  const api = createApiClient({
+    baseUrl: 'http://api.test/',
+    fetch: respondWith(404, { code: 'Tasks.NotFound', description: 'No such task.' }),
+  });
+  await assert.rejects(api.get('tasks/1'), (error) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.code, 'Tasks.NotFound');
+    assert.deepEqual(error.errors, []);
+    return true;
+  });
+
+  const validation = createApiClient({
+    baseUrl: 'http://api.test/',
+    fetch: respondWith(400, {
+      code: 'Validation.Failed',
+      description: 'One or more validation errors occurred.',
+      errors: [
+        { code: 'NotEmptyValidator', description: "'Title' must not be empty.", field: 'title' },
+        { code: 'Tasks.Overlap', description: 'Overlaps another task.' },
+      ],
+    }),
+  });
+  await assert.rejects(validation.post('tasks'), (error) => {
+    assert.equal(error.code, 'Validation.Failed');
+    assert.deepEqual(error.errors, [
+      { code: 'NotEmptyValidator', description: "'Title' must not be empty.", field: 'title' },
+      { code: 'Tasks.Overlap', description: 'Overlaps another task.', field: null },
+    ]);
+    return true;
+  });
+});
+
+test('parseApiErrorBody keeps the envelope, drops malformed details, rejects non-envelopes', () => {
+  assert.deepEqual(
+    parseApiErrorBody({
+      code: 'Validation.Failed',
+      description: 'Invalid.',
+      errors: [{ code: 'A', description: 'a', field: null }, { field: 'x' }, 'oops', null],
+    }),
+    {
+      code: 'Validation.Failed',
+      description: 'Invalid.',
+      errors: [{ code: 'A', description: 'a', field: null }],
+    },
+  );
+  assert.deepEqual(parseApiErrorBody({ code: 'X', description: 'x', errors: null }), {
+    code: 'X',
+    description: 'x',
+    errors: null,
+  });
+  for (const data of [
+    null,
+    'text',
+    [],
+    { oops: true },
+    { code: 'X' },
+    { description: 'x' },
+    { code: 1, description: 'x' },
+    { code: 'X', description: 'x', errors: 'nope' },
+  ]) {
+    assert.equal(parseApiErrorBody(data), null, JSON.stringify(data));
+  }
+});
+
+test('isApiErrorBody stays strict: every key present with its declared type', () => {
+  assert.equal(isApiErrorBody({ code: 'X', description: 'x', errors: null }), true);
+  assert.equal(isApiErrorBody({ code: 'X', description: 'x' }), false);
+  assert.equal(
+    isApiErrorBody({ code: 'X', description: 'x', errors: [{ code: 'A', description: 'a' }] }),
+    false,
+  );
+});
