@@ -8,6 +8,7 @@ import {
   type SelectedFilter,
   type SelectedRange,
   createListQueryState,
+  listQueryReducer,
 } from './list-query-state';
 
 /** The keys a list URL uses for itself; filter and range fields cannot take these names. */
@@ -37,6 +38,17 @@ export type ListUrlConfig<
 
 export type ListUrlMode = 'push' | 'replace';
 
+/**
+ * How `useListQuery` reads and writes the page URL, without depending on a router. In Next.js,
+ * pass `useSearchParams()` and call `history.pushState`/`replaceState` in `navigate`.
+ */
+export type ListUrlAdapter = {
+  /** The current search params, e.g. `URLSearchParams` or Next's `ReadonlyURLSearchParams`. */
+  searchParams: SearchParamsReader & { toString: () => string };
+  /** Moves to `search` (no leading `?`; `''` for a clean URL) with a new or replaced entry. */
+  navigate: (search: string, mode: ListUrlMode) => void;
+};
+
 type SearchParamsReader = {
   get: (key: string) => string | null;
   getAll: (key: string) => string[];
@@ -54,8 +66,9 @@ export function assertListUrlFields(fields: ListUrlFields<string, string, string
 
 /** Page, size and sort changes add a history entry; search, filters, ranges and reset replace it. */
 export function listUrlMode(
-  action: Pick<ListQueryAction<string, string, string>, 'type'>,
+  action: Pick<ListQueryAction<string, string, string>, 'type'> & { replace?: boolean },
 ): ListUrlMode {
+  if (action.replace) return 'replace';
   switch (action.type) {
     case 'page':
     case 'size':
@@ -205,4 +218,62 @@ function positiveInteger(value: string | null): number | undefined {
   if (value === null || !/^\d+$/.test(value)) return undefined;
   const number = Number(value);
   return Number.isSafeInteger(number) && number >= FIRST_PAGE ? number : undefined;
+}
+
+/**
+ * Applies an action for a URL-backed list: the next state, its search string and whether it
+ * adds a history entry. Chain from the returned `state` when several actions run before the URL
+ * updates. Throws for a field the URL does not declare, since the change would be dropped.
+ */
+export function nextListUrl<
+  TSortField extends string,
+  TFilterField extends string,
+  TRangeField extends string = never,
+>(
+  state: ListQueryState<TSortField, TFilterField, TRangeField>,
+  action: ListQueryAction<TSortField, TFilterField, TRangeField>,
+  config: ListUrlConfig<TSortField, TFilterField, TRangeField>,
+): {
+  state: ListQueryState<TSortField, TFilterField, TRangeField>;
+  search: string;
+  mode: ListUrlMode;
+} {
+  assertDeclared(action, config);
+  const next = listQueryReducer(state, action);
+  return {
+    state: next,
+    search: listStateToSearchParams(next, config).toString(),
+    mode: listUrlMode(action),
+  };
+}
+
+function assertDeclared<
+  TSortField extends string,
+  TFilterField extends string,
+  TRangeField extends string,
+>(
+  action: ListQueryAction<TSortField, TFilterField, TRangeField>,
+  config: ListUrlFields<TSortField, TFilterField, TRangeField>,
+): void {
+  const [field, declared, kind] =
+    action.type === 'filter'
+      ? [action.field, config.filterFields, 'filterFields']
+      : action.type === 'range'
+        ? [action.field, config.rangeFields, 'rangeFields']
+        : action.type === 'toggleSort'
+          ? [action.field, config.sortFields, 'sortFields']
+          : action.type === 'sort' && action.sort
+            ? [action.sort.field, config.sortFields, 'sortFields']
+            : [undefined, undefined, ''];
+  if (field !== undefined && !(declared as readonly string[] | undefined)?.includes(field)) {
+    throw new Error(`"${field}" is not in ${kind}, so a URL-backed list would drop it.`);
+  }
+}
+
+/**
+ * The search box text after the URL's `q` changes: kept while a keystroke is pending or when it
+ * already matches (so a trailing space being typed survives), otherwise the URL's term.
+ */
+export function syncSearchInput(current: string, urlTerm: string, pending: boolean): string {
+  return pending || current.trim() === urlTerm ? current : urlTerm;
 }

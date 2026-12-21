@@ -85,7 +85,8 @@ export function useListTable<TData extends ListTableRow, TSortField extends stri
     }
 
     const lastPage = Math.max(totalPages, 1);
-    if (page > lastPage) setPagination({ page: lastPage, size });
+    // A correction, not a step the user took: a URL-backed list replaces the entry.
+    if (page > lastPage) setPagination({ page: lastPage, size }, { replace: true });
   }, [isPlaceholderData, resultPage, resultSize, totalPages, page, size, setPagination]);
 
   const sorting = toSortingState(list.sort);

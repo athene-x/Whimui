@@ -291,8 +291,14 @@ test('toListQueryParams sends ranges as ge/le, and lt the next day for endExclus
   ]);
 });
 
-const { assertListUrlFields, listStateFromSearchParams, listStateToSearchParams, listUrlMode } =
-  await import('../src/list-query/list-query-url.ts');
+const {
+  assertListUrlFields,
+  listStateFromSearchParams,
+  listStateToSearchParams,
+  listUrlMode,
+  nextListUrl,
+  syncSearchInput,
+} = await import('../src/list-query/list-query-url.ts');
 
 const urlConfig = {
   size: 10,
@@ -378,4 +384,45 @@ test('page, size and sort changes push; search, filter, range and reset replace'
     assert.equal(listUrlMode({ type }), 'push', type);
   for (const type of ['search', 'filter', 'range', 'reset'])
     assert.equal(listUrlMode({ type }), 'replace', type);
+});
+
+test('nextListUrl chains from the state it returns, not from the URL', () => {
+  const first = nextListUrl(
+    createListQueryState(urlConfig),
+    { type: 'sort', sort: { field: 'dueDate' } },
+    urlConfig,
+  );
+  const second = nextListUrl(first.state, { type: 'page', page: 2 }, urlConfig);
+  assert.equal(first.mode, 'push');
+  assert.equal(second.mode, 'push');
+  assert.equal(second.search, 'sort=dueDate&page=2');
+  assert.equal(nextListUrl(second.state, { type: 'search', searchTerm: 'x' }, urlConfig).mode, 'replace');
+});
+
+test('nextListUrl rejects fields the URL would drop', () => {
+  const state = createListQueryState(urlConfig);
+  assert.throws(
+    () => nextListUrl(state, { type: 'filter', field: 'owner', values: ['me'] }, urlConfig),
+    /owner/,
+  );
+  assert.throws(
+    () => nextListUrl(state, { type: 'range', field: 'createdAt', from: '1', to: '' }, urlConfig),
+    /createdAt/,
+  );
+  assert.throws(() => nextListUrl(state, { type: 'toggleSort', field: 'secret' }, urlConfig), /secret/);
+  assert.doesNotThrow(() => nextListUrl(state, { type: 'sort', sort: undefined }, urlConfig));
+});
+
+test('the search box follows the URL unless a keystroke is pending', () => {
+  assert.equal(syncSearchInput('repo', 'report', true), 'repo');
+  assert.equal(syncSearchInput('report', '', false), '');
+  assert.equal(syncSearchInput('foo ', 'foo', false), 'foo ', 'keeps a trailing space being typed');
+});
+
+test('a pagination correction replaces the URL entry instead of adding one', () => {
+  assert.equal(listUrlMode({ type: 'pagination', replace: true }), 'replace');
+  const state = { ...createListQueryState(urlConfig), page: 9 };
+  const corrected = nextListUrl(state, { type: 'pagination', page: 2, size: 10, replace: true }, urlConfig);
+  assert.equal(corrected.mode, 'replace');
+  assert.equal(corrected.state.page, 2);
 });

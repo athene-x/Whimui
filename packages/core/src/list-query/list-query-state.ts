@@ -50,7 +50,8 @@ export type ListQueryAction<
   | { type: 'range'; field: TRangeField; from: string; to: string }
   | { type: 'page'; page: number }
   | { type: 'size'; size: number }
-  | { type: 'pagination'; page: number; size: number }
+  /** `replace`: a correction (page past the end) that a URL-backed list should not add to history. */
+  | { type: 'pagination'; page: number; size: number; replace?: boolean }
   | { type: 'reset'; state: ListQueryState<TSortField, TFilterField, TRangeField> };
 
 export type ListQueryDefaults<
@@ -154,12 +155,18 @@ export function toListQueryParams<
   };
 }
 
-export function sortDirection(state: ListQueryState, field: string): SortDirection | undefined {
+export function sortDirection(
+  state: ListQueryState<string, string, string>,
+  field: string,
+): SortDirection | undefined {
   if (state.sort?.field !== field) return undefined;
   return state.sort.descending ? 'desc' : 'asc';
 }
 
-export function filterValues(state: ListQueryState, field: string): string[] {
+export function filterValues(
+  state: ListQueryState<string, string, string>,
+  field: string,
+): string[] {
   return state.filters.find((filter) => filter.field === field)?.values ?? [];
 }
 
