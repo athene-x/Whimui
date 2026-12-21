@@ -1,5 +1,12 @@
 # @athene-x/whimui
 
+## 0.4.1
+
+### Patch Changes
+
+- f20aa4b: `toApiError` reads the API's error envelope with the new `parseApiErrorBody`, which treats a missing `errors` or detail `field` as `null` and drops details without a string `code` and `description`. Before, an API that omits null properties (`JsonIgnoreCondition.WhenWritingNull`) turned every error without validation details into `Web.UnexpectedResponse`, hiding its code from `describeError` and `toSubmitError`. `isApiErrorBody` is unchanged and stays a strict type guard.
+- ca3dd58: `./auth` adds `RevokedSessionStore` and a `store` option on `handleBackchannelLogout`, so revoked Keycloak sessions can live in a shared store (Redis, the database) that survives restarts and is seen by every instance. The default `memoryRevokedSessionStore` is the existing process-memory list, so `revokeKeycloakSession` and `isKeycloakSessionRevoked` behave as before. `revocationDeadline(ttlSeconds)` exposes the TTL check; the handler now runs it before reading the token, and a store failure propagates (no 200, no `onLogout`).
+
 ## 0.4.0
 
 ### Minor Changes
