@@ -11,6 +11,14 @@ export type FilterTerm<TField extends string = string> = {
   value: string;
 };
 
+export type FilterGroup<TField extends string = string> =
+  | { and: FilterNode<TField>[] }
+  | { or: FilterNode<TField>[] };
+
+export type FilterNode<TField extends string = string> = FilterTerm<TField> | FilterGroup<TField>;
+
+export type FilterSerializer = (node: FilterNode) => string;
+
 export type ListQueryParams<
   TSortField extends string = string,
   TFilterField extends string = string,
@@ -18,6 +26,7 @@ export type ListQueryParams<
   searchTerm?: string;
   sort?: SortTerm<TSortField>[];
   filters?: FilterTerm<TFilterField>[];
+  filter?: FilterNode<TFilterField>;
   page?: number;
   size?: number;
 };
@@ -41,11 +50,16 @@ export function nextPageParam({
   return page < totalPages ? page + 1 : undefined;
 }
 
-export function toListSearchParams(params: ListQueryParams): URLSearchParams {
+export function toListSearchParams(
+  params: ListQueryParams,
+  options?: { serializeFilter?: FilterSerializer },
+): URLSearchParams {
   const searchParams = new URLSearchParams();
   const searchTerm = params.searchTerm?.trim();
   const sort = params.sort?.map(sortExpression).join(',');
-  const filter = toFilterExpression(params.filters ?? []);
+  const filter = (options?.serializeFilter ?? toODataFilter)({
+    and: [filterTermsToNode(params.filters ?? []), ...(params.filter ? [params.filter] : [])],
+  });
 
   if (searchTerm) searchParams.set('searchTerm', searchTerm);
   if (sort) searchParams.set('sort', sort);
@@ -61,31 +75,83 @@ function sortExpression({ field, descending }: SortTerm): string {
 }
 
 export function toFilterExpression(filters: FilterTerm[]): string {
-  const clauses: string[][] = [];
-  const equalities = new Map<string, string[]>();
+  return toODataFilter(filterTermsToNode(filters));
+}
+
+export function filterTermsToNode(filters: readonly FilterTerm[]): FilterNode {
+  const clauses: FilterNode[] = [];
+  const equalities = new Map<string, FilterTerm[]>();
 
   for (const filter of filters) {
     if (!filter.value) continue;
-    const comparison = comparisonExpression(filter);
     if (filter.operator !== 'eq') {
-      clauses.push([comparison]);
+      clauses.push(filter);
       continue;
     }
     const alternatives = equalities.get(filter.field);
     if (!alternatives) {
-      const created = [comparison];
+      const created = [filter];
       equalities.set(filter.field, created);
-      clauses.push(created);
-    } else if (!alternatives.includes(comparison)) {
-      alternatives.push(comparison);
+      clauses.push({ or: created });
+    } else if (!alternatives.some(({ value }) => value === filter.value)) {
+      alternatives.push(filter);
     }
   }
 
-  return clauses
-    .map((alternatives) =>
-      alternatives.length > 1 ? `(${alternatives.join(' or ')})` : alternatives[0],
-    )
-    .join(' and ');
+  return { and: clauses };
+}
+
+const FIELD_NAME = /^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/;
+
+export function toODataFilter(node: FilterNode): string {
+  const normalized = normalizeFilter(node);
+  return normalized ? writeFilter(normalized) : '';
+}
+
+function isTerm(node: FilterNode): node is FilterTerm {
+  return 'field' in node;
+}
+
+function groupKind(group: FilterGroup): 'and' | 'or' {
+  return 'and' in group ? 'and' : 'or';
+}
+
+function groupChildren(group: FilterGroup): FilterNode[] {
+  return 'and' in group ? group.and : group.or;
+}
+
+function normalizeFilter(node: FilterNode): FilterNode | undefined {
+  if (isTerm(node)) {
+    if (!node.value) return undefined;
+    if (!FIELD_NAME.test(node.field)) throw new Error(`Invalid filter field name: "${node.field}"`);
+    return node;
+  }
+  const kind = groupKind(node);
+  const children: FilterNode[] = [];
+  for (const child of groupChildren(node)) {
+    const normalized = normalizeFilter(child);
+    if (!normalized) continue;
+    if (!isTerm(normalized) && groupKind(normalized) === kind) {
+      children.push(...groupChildren(normalized));
+    } else {
+      children.push(normalized);
+    }
+  }
+  if (children.length === 0) return undefined;
+  // A lone group of the other kind stays wrapped, so a lone "or" keeps its parentheses.
+  if (children.length === 1 && isTerm(children[0])) return children[0];
+  return kind === 'and' ? { and: children } : { or: children };
+}
+
+function writeFilter(node: FilterNode): string {
+  if (isTerm(node)) return comparisonExpression(node);
+  const kind = groupKind(node);
+  return groupChildren(node)
+    .map((child) => {
+      const text = writeFilter(child);
+      return !isTerm(child) && groupKind(child) !== kind ? `(${text})` : text;
+    })
+    .join(` ${kind} `);
 }
 
 const FILTER_FUNCTIONS = { cn: 'contains', sw: 'startswith', ew: 'endswith' } as const;

@@ -9,8 +9,15 @@ registerHooks({
   },
 });
 
-const { FIRST_PAGE, MAX_LIST_SIZE, nextPageParam, toFilterExpression, toListSearchParams } =
-  await import('../src/list-query/list-query.ts');
+const {
+  FIRST_PAGE,
+  MAX_LIST_SIZE,
+  filterTermsToNode,
+  nextPageParam,
+  toFilterExpression,
+  toListSearchParams,
+  toODataFilter,
+} = await import('../src/list-query/list-query.ts');
 const {
   createListQueryState,
   filterValues,
@@ -470,4 +477,87 @@ test('keys that are not the list\'s survive every action', () => {
   assert.equal(result.navigation.search, 'q=old&status=Done&tab=archive&utm_source=mail');
   const noop = applyListUrlAction(tracker, { type: 'page', page: 1 }, urlConfig);
   assert.equal(noop.navigation, undefined, 'foreign keys do not defeat the no-op check');
+});
+
+test('toODataFilter writes nested groups with parentheses only where the kind changes', () => {
+  assert.equal(
+    toODataFilter({
+      or: [
+        { field: 'status', operator: 'eq', value: 'Active' },
+        {
+          and: [
+            { field: 'name', operator: 'sw', value: 'A' },
+            { field: 'name', operator: 'ew', value: 'B' },
+          ],
+        },
+      ],
+    }),
+    "status eq 'Active' or (startswith(name,'A') and endswith(name,'B'))",
+  );
+  assert.equal(
+    toODataFilter({
+      and: [
+        { and: [{ and: [{ field: 'a', operator: 'ge', value: '1' }] }] },
+        { field: 'b', operator: 'le', value: '2' },
+      ],
+    }),
+    "a ge '1' and b le '2'",
+  );
+});
+
+test('toODataFilter drops blank terms and empty groups, and escapes quotes', () => {
+  assert.equal(toODataFilter({ and: [] }), '');
+  assert.equal(
+    toODataFilter({
+      and: [
+        { or: [{ field: 'x', operator: 'eq', value: '' }] },
+        { field: 'name', operator: 'cn', value: "O'Brien" },
+      ],
+    }),
+    "contains(name,'O''Brien')",
+  );
+});
+
+test('toODataFilter rejects field names that are not dotted identifiers', () => {
+  for (const field of ['name) or (1', 'a b', '1abc', 'a..b', ''])
+    assert.throws(() => toODataFilter({ field, operator: 'eq', value: 'x' }), Error, field);
+  assert.equal(
+    toODataFilter({ field: 'address.street', operator: 'eq', value: 'x' }),
+    "address.street eq 'x'",
+  );
+});
+
+test("filterTermsToNode keeps today's expressions", () => {
+  const filters = [
+    { field: 'status', operator: 'eq', value: 'Todo' },
+    { field: 'name', operator: 'cn', value: 'x' },
+    { field: 'status', operator: 'eq', value: 'Done' },
+    { field: 'status', operator: 'eq', value: 'Done' },
+  ];
+  assert.equal(toODataFilter(filterTermsToNode(filters)), toFilterExpression(filters));
+  assert.equal(
+    toFilterExpression(filters),
+    "(status eq 'Todo' or status eq 'Done') and contains(name,'x')",
+  );
+});
+
+test('toListSearchParams joins flat filters and the tree with one "and", through a replaceable serializer', () => {
+  const params = {
+    filters: [
+      { field: 'status', operator: 'eq', value: 'Todo' },
+      { field: 'dueDate', operator: 'ge', value: '2026-01-01' },
+    ],
+    filter: {
+      or: [
+        { field: 'owner', operator: 'eq', value: 'me' },
+        { field: 'shared', operator: 'eq', value: 'true' },
+      ],
+    },
+  };
+  assert.equal(
+    toListSearchParams(params).get('filter'),
+    "status eq 'Todo' and dueDate ge '2026-01-01' and (owner eq 'me' or shared eq 'true')",
+  );
+  assert.equal(toListSearchParams(params, { serializeFilter: () => 'custom' }).get('filter'), 'custom');
+  assert.equal(toListSearchParams({ filter: { and: [] } }).has('filter'), false);
 });
