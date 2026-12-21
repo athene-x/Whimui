@@ -599,3 +599,32 @@ test('withFixedFilter adds the fixed condition to the params without touching us
     "status eq 'Todo' and (owner eq 'me' or shared eq 'true')",
   );
 });
+
+test('toListSearchParams writes a tree-only filter without outer parentheses', () => {
+  const t = (field, value = '1') => ({ field, operator: 'eq', value });
+  assert.equal(
+    toListSearchParams({ filter: { or: [t('a'), t('b')] } }).get('filter'),
+    "a eq '1' or b eq '1'",
+  );
+  const example = {
+    or: [
+      { field: 'status', operator: 'eq', value: 'Active' },
+      { and: [t('owner', 'me'), t('shared', 'true')] },
+    ],
+  };
+  const expected = "status eq 'Active' or (owner eq 'me' and shared eq 'true')";
+  assert.equal(toListSearchParams({ filter: example }).get('filter'), expected);
+  assert.equal(toListSearchParams({ filters: [t('x', '')], filter: example }).get('filter'), expected);
+  const seen = [];
+  toListSearchParams({ filter: example }, { serializeFilter: (node) => (seen.push(node), 'c') });
+  assert.deepEqual(seen, [example]);
+});
+
+test('malformed filter groups throw a clear error', () => {
+  const t = { field: 'a', operator: 'eq', value: '1' };
+  assert.throws(() => toODataFilter({ and: [t], or: [t] }), /Invalid filter group/);
+  assert.throws(() => toODataFilter({}), /Invalid filter group/);
+  assert.throws(() => toODataFilter({ or: undefined }), /Invalid filter group/);
+  assert.throws(() => toODataFilter({ and: 'x' }), /Invalid filter group/);
+  assert.throws(() => toODataFilter({ and: [{ or: [t], and: [t] }] }), /Invalid filter group/);
+});

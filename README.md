@@ -151,7 +151,12 @@ Pass `filter` to `useListQuery` for a fixed condition (a "mine or shared" rule):
 filter's content is the same. `toODataFilter` and `filterTermsToNode` are exported, field names must
 be identifiers (dotted paths allowed) or the serializer throws, and `toListSearchParams(params, {
 serializeFilter })` replaces the OData output for another dialect. On a Whimclean API, filtering
-across `or` needs `AllowOrAcross` and `ApplyFilter`.
+across `or` needs `AllowOrAcross` and `ApplyFilter`. A group has exactly one of `and` or `or`
+(anything else throws `Invalid filter group`). A custom `serializeFilter` receives the raw tree:
+blank values and empty groups are not yet removed and field names are not validated, so it must
+handle those itself. A server prefetch must build its params with
+`withFixedFilter(toListQueryParams(state, rangeOptions), filter)` so the query key matches the
+client's.
 
 **Server-only modules.** `@athene-x/whimui/auth` uses WebCrypto, `jose` and
 `better-auth/cookies`; import it from route handlers and middleware only, and install `jose`

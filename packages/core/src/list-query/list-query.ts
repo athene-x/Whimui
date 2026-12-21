@@ -12,8 +12,8 @@ export type FilterTerm<TField extends string = string> = {
 };
 
 export type FilterGroup<TField extends string = string> =
-  | { and: FilterNode<TField>[] }
-  | { or: FilterNode<TField>[] };
+  | { and: FilterNode<TField>[]; or?: never }
+  | { or: FilterNode<TField>[]; and?: never };
 
 export type FilterNode<TField extends string = string> = FilterTerm<TField> | FilterGroup<TField>;
 
@@ -58,9 +58,15 @@ export function toListSearchParams(
   const searchParams = new URLSearchParams();
   const searchTerm = params.searchTerm?.trim();
   const sort = params.sort?.map(sortExpression).join(',');
-  const filter = (options?.serializeFilter ?? toODataFilter)({
-    and: [filterTermsToNode(params.filters ?? []), ...(params.filter ? [params.filter] : [])],
-  });
+  const flat = filterTermsToNode(params.filters ?? []);
+  const serialize = options?.serializeFilter ?? toODataFilter;
+  // With no surviving flat filters the tree is serialized alone, so it is not wrapped in the
+  // parentheses a lone group of the other kind gets at the root.
+  const filter = serialize(
+    params.filter && !normalizeFilter(flat, true)
+      ? params.filter
+      : { and: [flat, ...(params.filter ? [params.filter] : [])] },
+  );
 
   if (searchTerm) searchParams.set('searchTerm', searchTerm);
   if (sort) searchParams.set('sort', sort);
@@ -118,7 +124,18 @@ function groupKind(group: FilterGroup): 'and' | 'or' {
 }
 
 function groupChildren(group: FilterGroup): FilterNode[] {
-  return 'and' in group ? group.and : group.or;
+  return 'and' in group ? group.and! : group.or!;
+}
+
+function assertValidGroup(group: FilterGroup): void {
+  const hasAnd = 'and' in group;
+  const hasOr = 'or' in group;
+  const children = hasAnd ? group.and : group.or;
+  if (hasAnd === hasOr || !Array.isArray(children)) {
+    throw new Error(
+      'Invalid filter group: expected exactly one of "and" or "or", holding an array of conditions',
+    );
+  }
 }
 
 function normalizeFilter(node: FilterNode, root = false): FilterNode | undefined {
@@ -127,6 +144,7 @@ function normalizeFilter(node: FilterNode, root = false): FilterNode | undefined
     if (!FIELD_NAME.test(node.field)) throw new Error(`Invalid filter field name: "${node.field}"`);
     return node;
   }
+  assertValidGroup(node);
   const kind = groupKind(node);
   const children: FilterNode[] = [];
   for (const child of groupChildren(node)) {
