@@ -11,8 +11,14 @@ registerHooks({
 
 const { FIRST_PAGE, MAX_LIST_SIZE, nextPageParam, toFilterExpression, toListSearchParams } =
   await import('../src/list-query/list-query.ts');
-const { createListQueryState, filterValues, listQueryReducer, sortDirection, toListQueryParams } =
-  await import('../src/list-query/list-query-state.ts');
+const {
+  createListQueryState,
+  filterValues,
+  listQueryReducer,
+  rangeValue,
+  sortDirection,
+  toListQueryParams,
+} = await import('../src/list-query/list-query-state.ts');
 const { toListPage, toPaginationState, toSortTerm, toSortingState } =
   await import('../src/list-query/list-query-table.ts');
 const { pageRange } = await import('../src/list-query/page-range.ts');
@@ -55,6 +61,7 @@ test('createListQueryState applies defaults and normalizes the size', () => {
     searchTerm: '',
     sort: undefined,
     filters: [],
+    ranges: [],
     page: FIRST_PAGE,
     size: 20,
   });
@@ -137,6 +144,11 @@ test('pagination keeps the page when only the page changes and restarts when the
   });
   assert.equal(reduce(start, { type: 'pagination', page: 2, size: 0 }).size, 20);
   assert.equal(reduce(start, { type: 'size', size: 1000 }).size, MAX_LIST_SIZE);
+});
+
+test('reset fills in ranges for a state built without them', () => {
+  const { ranges: _omitted, ...legacy } = createListQueryState();
+  assert.deepEqual(reduce(createListQueryState(), { type: 'reset', state: legacy }).ranges, []);
 });
 
 test('reset restores the given state with a normalized size', () => {
@@ -242,4 +254,39 @@ test('toFilterExpression joins fields with "and" and the values of one field wit
     ]),
     "contains(name,'O''Brien') and startswith(type,'image/') and endswith(file,'.pdf')",
   );
+});
+
+test('range replaces the field, drops when both ends are empty, and returns to page 1', () => {
+  let state = reduce(createListQueryState(), { type: 'page', page: 3 });
+  state = reduce(state, { type: 'range', field: 'dueDate', from: '2026-01-01', to: '' });
+  assert.deepEqual(state.ranges, [{ field: 'dueDate', from: '2026-01-01', to: '' }]);
+  assert.equal(state.page, 1);
+  assert.deepEqual(rangeValue(state, 'dueDate'), { from: '2026-01-01', to: '' });
+  state = reduce(state, { type: 'range', field: 'dueDate', from: '', to: '' });
+  assert.deepEqual(state.ranges, []);
+  assert.deepEqual(rangeValue(state, 'dueDate'), { from: '', to: '' });
+});
+
+test('toListQueryParams sends ranges as ge/le, and lt the next day for endExclusive ISO dates', () => {
+  const state = {
+    ...createListQueryState(),
+    ranges: [
+      { field: 'dueDate', from: '2026-01-01', to: '2026-03-31' },
+      { field: 'createdAt', from: '', to: '2026-12-31' },
+      { field: 'leap', from: '', to: '2028-02-28' },
+      { field: 'amount', from: '', to: '99.5' },
+    ],
+  };
+  const exclusive = {
+    createdAt: { endExclusive: true },
+    leap: { endExclusive: true },
+    amount: { endExclusive: true },
+  };
+  assert.deepEqual(toListQueryParams(state, exclusive).filters, [
+    { field: 'dueDate', operator: 'ge', value: '2026-01-01' },
+    { field: 'dueDate', operator: 'le', value: '2026-03-31' },
+    { field: 'createdAt', operator: 'lt', value: '2027-01-01' },
+    { field: 'leap', operator: 'lt', value: '2028-02-29' },
+    { field: 'amount', operator: 'le', value: '99.5' },
+  ]);
 });
