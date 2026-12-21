@@ -158,7 +158,7 @@ export function toListQueryParams<
 /** Adds a fixed condition, which no user action changes, to the params. It never reaches the URL. */
 export function withFixedFilter<TSortField extends string, TFilterField extends string>(
   params: ListQueryParams<TSortField, TFilterField>,
-  filter: FilterNode<TFilterField> | undefined,
+  filter: FilterNode | undefined,
 ): ListQueryParams<TSortField, TFilterField> {
   return filter ? { ...params, filter } : params;
 }

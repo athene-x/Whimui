@@ -59,7 +59,7 @@ export type ListQueryOptions<
    * by `and`. It is not state: it never reaches the URL and no action changes it. Changing its
    * content changes `params`; a new object literal with the same content does not.
    */
-  filter?: FilterNode<TFilterField | TRangeField>;
+  filter?: FilterNode;
 };
 
 export type ListQuery<
@@ -224,8 +224,7 @@ export function useListQuery<
   const filterKey = options.filter ? JSON.stringify(options.filter) : '';
   // Keyed on the content, so an object literal rebuilt every render keeps `params` stable.
   const fixedFilter = useMemo(
-    () =>
-      filterKey ? (JSON.parse(filterKey) as FilterNode<TFilterField | TRangeField>) : undefined,
+    () => (filterKey ? (JSON.parse(filterKey) as FilterNode) : undefined),
     [filterKey],
   );
 

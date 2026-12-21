@@ -26,7 +26,8 @@ export type ListQueryParams<
   searchTerm?: string;
   sort?: SortTerm<TSortField>[];
   filters?: FilterTerm<TFilterField>[];
-  filter?: FilterNode<TFilterField>;
+  /** A condition tree, combined with `filters` by `and`. Any field name: it is not a user filter. */
+  filter?: FilterNode;
   page?: number;
   size?: number;
 };
