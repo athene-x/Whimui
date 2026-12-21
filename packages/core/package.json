@@ -1,6 +1,6 @@
 {
   "name": "@athene-x/whimui",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "WhimUI standard web kit: framework-level logic shared by the Next.js apps (server-paged lists, API client, form core, Keycloak BFF helpers, ui messages).",
   "license": "MIT",
   "repository": {

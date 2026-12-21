@@ -1,5 +1,23 @@
 # @athene-x/whimui
 
+## 0.4.2
+
+### Patch Changes
+
+- 104a282: `./list-query` carries nested AND/OR conditions as data.
+  
+  - `FilterNode` (a `FilterTerm`, `{ and: [...] }` or `{ or: [...] }`) and `ListQueryParams.filter`; `toODataFilter(node)` serializes it to OData and throws on a field name that is not an identifier path. `filterTermsToNode` turns flat filters into a node.
+  - `toListSearchParams(params, { serializeFilter })` joins flat filters and `params.filter` with one top-level `and`, and lets an app replace the serializer for another dialect.
+  - `useListQuery({ filter })` takes a fixed condition that appears in `list.params`, never in the URL.
+  - Flat `filters` produce exactly the strings they did before for identifier field names (`/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$/`); other names, such as `first-name`, now throw.
+  - A group must have exactly one of `and` or `or`, holding an array; anything else throws `Invalid filter group`.
+- ea282ce: `./list-query` keeps list state in the URL and filters by ranges.
+  
+  - `useListQuery` takes `url: { searchParams, navigate }` with `sortFields`, `filterFields` and `rangeFields`: page, size, sort, search, filters and ranges live in the page URL (`?q=…&sort=-dueDate&page=2&status=Todo&dueDate=2026-01-01..`). Page, size and sort changes push a history entry; search, filters, ranges, `reset` and `useListTable`'s page correction replace it. Query keys that are not the list's are kept. Unknown or invalid URL values are ignored; `q`, `sort`, `page`, `size` are reserved. Without `url` nothing changes.
+  - Ranges: `setRange(field, { from, to })`, `getRange(field)`, `ranges` in the defaults; sent as `ge`/`le`, or `lt` the next day for fields declared `{ endExclusive: true }`.
+  - New pure helpers: `listStateToSearchParams`, `listStateFromSearchParams` (usable on the server), `nextListUrl`, `listUrlMode`, `assertListUrlFields`, and `trackListUrl`/`applyListUrlAction`/`mergeListSearch` (the hook's URL bookkeeping).
+  - `setPagination` accepts `{ replace: true }`; `ListQueryState` gains `ranges` (a `reset` state without it is filled with `[]`).
+
 ## 0.4.1
 
 ### Patch Changes
