@@ -37,6 +37,10 @@ const th: typeof en = {
     page: 'หน้า {page} จาก {total}',
     actions: 'จัดการ {title}',
     status: 'สถานะ',
+    dueDate: 'วันครบกำหนด',
+    noDueDate: 'ไม่มีวันครบกำหนด',
+    dueDateRange: 'ครบกำหนดระหว่าง',
+    allStatuses: 'ทุกสถานะ',
   },
 };
 

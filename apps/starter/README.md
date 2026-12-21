@@ -13,7 +13,8 @@ pnpm --filter starter check
 ```
 
 The app runs inside `AppShell` (sidebar, breadcrumb, language menu). The Tasks feature
-demonstrates list/search/sort/pagination with `ListTable`, row actions, a delete confirmation,
+demonstrates list/search/sort/pagination with `ListTable`, status and due-date range filters,
+list state kept in the URL (`useListUrl`), row actions, a delete confirmation,
 create/edit, Zod validation,
 TanStack Form, React Query invalidation, placeholder-safe page correction and API error mapping.
 Messages are Thai/English; switch language in the header. `/fields` shows every form field
@@ -34,7 +35,8 @@ src/
     components/            feature screens and forms
   components/athene-x/     UI primitives copied from the Athene-X UI registry
   components/form/         form fields: Athene-X primitives wired to TanStack Form via core
-  components/list/         ListTable (DataTable + pagination + ui messages), search, filters, row actions
+  components/list/         ListTable (DataTable + pagination + ui messages), search, filters, date-range filter, row actions
+  hooks/use-list-url.ts    keeps a useListQuery list in the URL (useSearchParams + history); render inside Suspense
   components/feedback/     LoadError, ErrorAlert, loading, status/error/not-found pages, session expired dialog
   components/navigation/   AppLink and BasePathProvider (links under a base path)
   components/shell/        AppShell, AppSidebar (+ nav, profile menu), breadcrumb, locale switcher, logout form

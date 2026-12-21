@@ -1,14 +1,10 @@
-import {
-  toListSearchParams,
-  type ListQueryParams,
-  type OffsetPagedResult,
-} from '@athene-x/whimui/list-query';
+import { toListSearchParams, type OffsetPagedResult } from '@athene-x/whimui/list-query';
 
 import { api } from '@/lib/api';
 
-import type { Task, TaskInput } from './schemas';
+import type { Task, TaskInput, TaskListParams } from './schemas';
 
-export function listTasks(params: ListQueryParams<'title'>, signal: AbortSignal) {
+export function listTasks(params: TaskListParams, signal: AbortSignal) {
   return api
     .get('tasks', { searchParams: toListSearchParams(params), signal })
     .json<OffsetPagedResult<Task>>();
