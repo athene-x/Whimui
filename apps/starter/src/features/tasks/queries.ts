@@ -1,17 +1,15 @@
-import type { ListQueryParams } from '@athene-x/whimui/list-query';
-
 import { invalidateOnSuccess } from '@athene-x/whimui/query';
 import { keepPreviousData, mutationOptions, queryOptions } from '@tanstack/react-query';
 
 import { createTask, deleteTask, listTasks, updateTask } from './api';
-import type { TaskInput } from './schemas';
+import type { TaskInput, TaskListParams } from './schemas';
 
 export const taskKeys = {
   all: ['tasks'] as const,
-  list: (params: ListQueryParams<'title'>) => [...taskKeys.all, 'list', params] as const,
+  list: (params: TaskListParams) => [...taskKeys.all, 'list', params] as const,
 };
 
-export function tasksQuery(params: ListQueryParams<'title'>) {
+export function tasksQuery(params: TaskListParams) {
   return queryOptions({
     queryKey: taskKeys.list(params),
     queryFn: ({ signal }) => listTasks(params, signal),

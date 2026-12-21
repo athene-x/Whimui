@@ -1,3 +1,4 @@
+import type { ListQueryParams } from '@athene-x/whimui/list-query';
 import { z } from 'zod';
 
 export function createTaskInputSchema(messages: { title: string } = { title: 'Invalid title' }) {
@@ -10,4 +11,10 @@ export function createTaskInputSchema(messages: { title: string } = { title: 'In
 export const taskInputSchema = createTaskInputSchema();
 
 export type TaskInput = z.infer<typeof taskInputSchema>;
-export type Task = TaskInput & { id: string };
+/** `dueDate` is an ISO date (`YYYY-MM-DD`) kept by the API; the form does not edit it. */
+export type Task = TaskInput & { id: string; dueDate: string | null };
+
+export type TaskSortField = 'title' | 'dueDate';
+export type TaskFilterField = 'completed';
+export type TaskRangeField = 'dueDate';
+export type TaskListParams = ListQueryParams<TaskSortField, TaskFilterField | TaskRangeField>;

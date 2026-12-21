@@ -35,6 +35,10 @@ const en = {
     page: 'Page {page} of {total}',
     actions: 'Actions for {title}',
     status: 'Status',
+    dueDate: 'Due date',
+    noDueDate: 'No due date',
+    dueDateRange: 'Due between',
+    allStatuses: 'All statuses',
   },
 };
 

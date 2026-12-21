@@ -9,7 +9,9 @@ import {
 } from '@athene-x/whimui/list-query';
 import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
+
+import { fromIsoDate } from '@athene-x/whimui/i18n';
 import { useState } from 'react';
 
 import {
@@ -25,17 +27,28 @@ import { Badge } from '@/components/athene-x/badge';
 import { Button } from '@/components/athene-x/button';
 import { ErrorAlert } from '@/components/feedback/error-alert';
 import { LoadError } from '@/components/feedback/load-error';
+import { ListDateRangeFilter } from '@/components/list/list-date-range-filter';
+import { ListFilterSelect } from '@/components/list/list-filter-select';
 import { ListSearchInput } from '@/components/list/list-search-input';
 import { ListTable } from '@/components/list/list-table';
 import { RowActions } from '@/components/list/row-actions';
+import { useListUrl } from '@/hooks/use-list-url';
 
 import { deleteTaskMutation, tasksQuery } from '../queries';
-import type { Task } from '../schemas';
+import type { Task, TaskFilterField, TaskRangeField, TaskSortField } from '../schemas';
 import { TaskForm } from './task-form';
 
 export function TasksScreen() {
   const t = useTranslations('tasks');
-  const list = useListQuery<'title'>({ size: 10, sort: { field: 'title' } });
+  const format = useFormatter();
+  const list = useListQuery<TaskSortField, TaskFilterField, TaskRangeField>({
+    size: 10,
+    sort: { field: 'title' },
+    sortFields: ['title', 'dueDate'],
+    filterFields: ['completed'],
+    rangeFields: ['dueDate'],
+    url: useListUrl(),
+  });
   const query = useQuery(tasksQuery(list.params));
   const removal = useMutation(deleteTaskMutation());
   const [editor, setEditor] = useState<Task | 'new' | null>(null);
@@ -43,6 +56,14 @@ export function TasksScreen() {
 
   const columns: ColumnDef<ListTableFeatures, Task>[] = [
     { accessorKey: 'title', header: t('name') },
+    {
+      accessorKey: 'dueDate',
+      header: t('dueDate'),
+      cell: ({ row }) => {
+        const date = fromIsoDate(row.original.dueDate);
+        return date ? format.dateTime(date, { dateStyle: 'medium' }) : t('noDueDate');
+      },
+    },
     {
       accessorKey: 'completed',
       header: t('status'),
@@ -124,6 +145,18 @@ export function TasksScreen() {
           toolbar={
             <div className="flex flex-wrap items-center gap-3">
               <ListSearchInput list={list} label={t('search')} className="max-w-xs" />
+              <ListFilterSelect
+                list={list}
+                field="completed"
+                label={t('status')}
+                allLabel={t('allStatuses')}
+                options={[
+                  { value: 'false', label: t('pending') },
+                  { value: 'true', label: t('completed') },
+                ]}
+                className="w-40"
+              />
+              <ListDateRangeFilter list={list} field="dueDate" label={t('dueDateRange')} />
               <Button className="ms-auto" onClick={() => setEditor('new')}>
                 <IconPlus aria-hidden /> {t('add')}
               </Button>

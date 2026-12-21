@@ -9,10 +9,24 @@ registerHooks({
   },
 });
 
-const { FIRST_PAGE, MAX_LIST_SIZE, nextPageParam, toFilterExpression, toListSearchParams } =
-  await import('../src/list-query/list-query.ts');
-const { createListQueryState, filterValues, listQueryReducer, sortDirection, toListQueryParams } =
-  await import('../src/list-query/list-query-state.ts');
+const {
+  FIRST_PAGE,
+  MAX_LIST_SIZE,
+  filterTermsToNode,
+  nextPageParam,
+  toFilterExpression,
+  toListSearchParams,
+  toODataFilter,
+} = await import('../src/list-query/list-query.ts');
+const {
+  createListQueryState,
+  filterValues,
+  listQueryReducer,
+  rangeValue,
+  sortDirection,
+  toListQueryParams,
+  withFixedFilter,
+} = await import('../src/list-query/list-query-state.ts');
 const { toListPage, toPaginationState, toSortTerm, toSortingState } =
   await import('../src/list-query/list-query-table.ts');
 const { pageRange } = await import('../src/list-query/page-range.ts');
@@ -55,6 +69,7 @@ test('createListQueryState applies defaults and normalizes the size', () => {
     searchTerm: '',
     sort: undefined,
     filters: [],
+    ranges: [],
     page: FIRST_PAGE,
     size: 20,
   });
@@ -137,6 +152,11 @@ test('pagination keeps the page when only the page changes and restarts when the
   });
   assert.equal(reduce(start, { type: 'pagination', page: 2, size: 0 }).size, 20);
   assert.equal(reduce(start, { type: 'size', size: 1000 }).size, MAX_LIST_SIZE);
+});
+
+test('reset fills in ranges for a state built without them', () => {
+  const { ranges: _omitted, ...legacy } = createListQueryState();
+  assert.deepEqual(reduce(createListQueryState(), { type: 'reset', state: legacy }).ranges, []);
 });
 
 test('reset restores the given state with a normalized size', () => {
@@ -242,4 +262,369 @@ test('toFilterExpression joins fields with "and" and the values of one field wit
     ]),
     "contains(name,'O''Brien') and startswith(type,'image/') and endswith(file,'.pdf')",
   );
+});
+
+test('range replaces the field, drops when both ends are empty, and returns to page 1', () => {
+  let state = reduce(createListQueryState(), { type: 'page', page: 3 });
+  state = reduce(state, { type: 'range', field: 'dueDate', from: '2026-01-01', to: '' });
+  assert.deepEqual(state.ranges, [{ field: 'dueDate', from: '2026-01-01', to: '' }]);
+  assert.equal(state.page, 1);
+  assert.deepEqual(rangeValue(state, 'dueDate'), { from: '2026-01-01', to: '' });
+  state = reduce(state, { type: 'range', field: 'dueDate', from: '', to: '' });
+  assert.deepEqual(state.ranges, []);
+  assert.deepEqual(rangeValue(state, 'dueDate'), { from: '', to: '' });
+});
+
+test('toListQueryParams sends ranges as ge/le, and lt the next day for endExclusive ISO dates', () => {
+  const state = {
+    ...createListQueryState(),
+    ranges: [
+      { field: 'dueDate', from: '2026-01-01', to: '2026-03-31' },
+      { field: 'createdAt', from: '', to: '2026-12-31' },
+      { field: 'leap', from: '', to: '2028-02-28' },
+      { field: 'amount', from: '', to: '99.5' },
+    ],
+  };
+  const exclusive = {
+    createdAt: { endExclusive: true },
+    leap: { endExclusive: true },
+    amount: { endExclusive: true },
+  };
+  assert.deepEqual(toListQueryParams(state, exclusive).filters, [
+    { field: 'dueDate', operator: 'ge', value: '2026-01-01' },
+    { field: 'dueDate', operator: 'le', value: '2026-03-31' },
+    { field: 'createdAt', operator: 'lt', value: '2027-01-01' },
+    { field: 'leap', operator: 'lt', value: '2028-02-29' },
+    { field: 'amount', operator: 'le', value: '99.5' },
+  ]);
+});
+
+const {
+  assertListUrlFields,
+  listStateFromSearchParams,
+  listStateToSearchParams,
+  listUrlMode,
+  applyListUrlAction,
+  nextListUrl,
+  syncSearchInput,
+  trackListUrl,
+} = await import('../src/list-query/list-query-url.ts');
+
+const urlConfig = {
+  size: 10,
+  sort: { field: 'title' },
+  filters: [{ field: 'status', values: ['Todo'] }],
+  sortFields: ['title', 'dueDate'],
+  filterFields: ['status'],
+  rangeFields: ['dueDate'],
+};
+
+test('an untouched list has an empty query string; changes are written readably', () => {
+  const initial = createListQueryState(urlConfig);
+  assert.equal(listStateToSearchParams(initial, urlConfig).toString(), '');
+  const changed = reduce(
+    initial,
+    { type: 'search', searchTerm: 'report' },
+    { type: 'sort', sort: { field: 'dueDate', descending: true } },
+    { type: 'filter', field: 'status', values: ['Todo', 'Done'] },
+    { type: 'range', field: 'dueDate', from: '2026-01-01', to: '' },
+    { type: 'page', page: 2 },
+  );
+  const params = listStateToSearchParams(changed, urlConfig);
+  assert.equal(
+    params.toString(),
+    'q=report&sort=-dueDate&page=2&status=Todo&status=Done&dueDate=2026-01-01..',
+  );
+  assert.deepEqual(listStateFromSearchParams(params, urlConfig), changed);
+});
+
+test('cleared defaults survive a round trip as empty values', () => {
+  const cleared = reduce(
+    createListQueryState(urlConfig),
+    { type: 'filter', field: 'status', values: [] },
+    { type: 'sort', sort: undefined },
+  );
+  const params = listStateToSearchParams(cleared, urlConfig);
+  assert.equal(params.toString(), 'sort=&status=');
+  assert.deepEqual(listStateFromSearchParams(params, urlConfig), cleared);
+});
+
+test('parsing ignores unknown fields, bad numbers, malformed ranges and duplicate values', () => {
+  const state = listStateFromSearchParams(
+    new URLSearchParams(
+      'sort=secret&page=-1&size=500&status=Todo&status=Todo&status=&owner=me&dueDate=1..2..3',
+    ),
+    urlConfig,
+  );
+  assert.deepEqual(state.sort, { field: 'title' });
+  assert.equal(state.page, 1);
+  assert.equal(state.size, 100);
+  assert.deepEqual(state.filters, [{ field: 'status', values: ['Todo'] }]);
+  assert.deepEqual(state.ranges, []);
+  for (const bad of ['2026-01-01', '..']) {
+    const parsed = listStateFromSearchParams(new URLSearchParams({ dueDate: bad }), urlConfig);
+    assert.deepEqual(parsed.ranges, [], bad);
+  }
+  assert.equal(
+    listStateFromSearchParams(new URLSearchParams('page=2.5'), urlConfig).page,
+    1,
+    'non-integer page',
+  );
+});
+
+test('without declared fields, nothing of that kind is read from the URL', () => {
+  const state = listStateFromSearchParams(
+    new URLSearchParams('sort=title&status=Todo&dueDate=1..2&q=x'),
+    {},
+  );
+  assert.equal(state.sort, undefined);
+  assert.deepEqual(state.filters, []);
+  assert.deepEqual(state.ranges, []);
+  assert.equal(state.searchTerm, 'x');
+});
+
+test('reserved names cannot be filter or range fields', () => {
+  assert.throws(() => assertListUrlFields({ filterFields: ['page'] }), /page/);
+  assert.throws(() => assertListUrlFields({ rangeFields: ['q'] }), /"q"/);
+  assert.doesNotThrow(() => assertListUrlFields(urlConfig));
+});
+
+test('page, size and sort changes push; search, filter, range and reset replace', () => {
+  for (const type of ['page', 'size', 'pagination', 'sort', 'toggleSort'])
+    assert.equal(listUrlMode({ type }), 'push', type);
+  for (const type of ['search', 'filter', 'range', 'reset'])
+    assert.equal(listUrlMode({ type }), 'replace', type);
+});
+
+test('nextListUrl chains from the state it returns, not from the URL', () => {
+  const first = nextListUrl(
+    createListQueryState(urlConfig),
+    { type: 'sort', sort: { field: 'dueDate' } },
+    urlConfig,
+  );
+  const second = nextListUrl(first.state, { type: 'page', page: 2 }, urlConfig);
+  assert.equal(first.mode, 'push');
+  assert.equal(second.mode, 'push');
+  assert.equal(second.search, 'sort=dueDate&page=2');
+  assert.equal(nextListUrl(second.state, { type: 'search', searchTerm: 'x' }, urlConfig).mode, 'replace');
+});
+
+test('nextListUrl rejects fields the URL would drop', () => {
+  const state = createListQueryState(urlConfig);
+  assert.throws(
+    () => nextListUrl(state, { type: 'filter', field: 'owner', values: ['me'] }, urlConfig),
+    /owner/,
+  );
+  assert.throws(
+    () => nextListUrl(state, { type: 'range', field: 'createdAt', from: '1', to: '' }, urlConfig),
+    /createdAt/,
+  );
+  assert.throws(() => nextListUrl(state, { type: 'toggleSort', field: 'secret' }, urlConfig), /secret/);
+  assert.doesNotThrow(() => nextListUrl(state, { type: 'sort', sort: undefined }, urlConfig));
+});
+
+test('the search box follows the URL unless a keystroke is pending', () => {
+  assert.equal(syncSearchInput('repo', 'report', true), 'repo');
+  assert.equal(syncSearchInput('report', '', false), '');
+  assert.equal(syncSearchInput('foo ', 'foo', false), 'foo ', 'keeps a trailing space being typed');
+});
+
+test('a pagination correction replaces the URL entry instead of adding one', () => {
+  assert.equal(listUrlMode({ type: 'pagination', replace: true }), 'replace');
+  const state = { ...createListQueryState(urlConfig), page: 9 };
+  const corrected = nextListUrl(state, { type: 'pagination', page: 2, size: 10, replace: true }, urlConfig);
+  assert.equal(corrected.mode, 'replace');
+  assert.equal(corrected.state.page, 2);
+});
+
+// Models the hook: trackListUrl runs on every render with the URL's search and state,
+// applyListUrlAction runs in event handlers before the URL catches up.
+const parse = (search) => listStateFromSearchParams(new URLSearchParams(search), urlConfig);
+const track = (tracker, search) => trackListUrl(tracker, search, parse(search));
+
+test('an action after Back builds on the URL, not on the undone pending state', () => {
+  let tracker = track(undefined, '');
+  const sorted = applyListUrlAction(tracker, { type: 'toggleSort', field: 'title' }, urlConfig);
+  assert.equal(sorted.navigation.search, 'sort=-title');
+  tracker = track(sorted.tracker, 'sort=-title'); // the URL commits
+  tracker = track(tracker, ''); // Back
+  const filtered = applyListUrlAction(
+    tracker,
+    { type: 'filter', field: 'status', values: ['Done'] },
+    urlConfig,
+  );
+  assert.equal(filtered.navigation.search, 'status=Done');
+
+  const again = applyListUrlAction(tracker, { type: 'toggleSort', field: 'title' }, urlConfig);
+  assert.equal(again.navigation?.search, 'sort=-title', 'the same click works again after Back');
+});
+
+test('two actions before the URL updates chain; a no-op action does not navigate', () => {
+  const tracker = track(undefined, '');
+  const first = applyListUrlAction(tracker, { type: 'sort', sort: { field: 'dueDate' } }, urlConfig);
+  const rendered = track(first.tracker, ''); // a render before the URL catches up keeps the pending
+  const second = applyListUrlAction(rendered, { type: 'page', page: 2 }, urlConfig);
+  assert.equal(second.navigation.search, 'sort=dueDate&page=2');
+  assert.equal(applyListUrlAction(tracker, { type: 'page', page: 1 }, urlConfig).navigation, undefined);
+});
+
+test('keys that are not the list\'s survive every action', () => {
+  const tracker = track(undefined, 'tab=archive&q=old&utm_source=mail');
+  const result = applyListUrlAction(
+    tracker,
+    { type: 'filter', field: 'status', values: ['Done'] },
+    urlConfig,
+  );
+  assert.equal(result.navigation.search, 'q=old&status=Done&tab=archive&utm_source=mail');
+  const noop = applyListUrlAction(tracker, { type: 'page', page: 1 }, urlConfig);
+  assert.equal(noop.navigation, undefined, 'foreign keys do not defeat the no-op check');
+});
+
+test('toODataFilter writes nested groups with parentheses only where the kind changes', () => {
+  assert.equal(
+    toODataFilter({
+      or: [
+        { field: 'status', operator: 'eq', value: 'Active' },
+        {
+          and: [
+            { field: 'name', operator: 'sw', value: 'A' },
+            { field: 'name', operator: 'ew', value: 'B' },
+          ],
+        },
+      ],
+    }),
+    "status eq 'Active' or (startswith(name,'A') and endswith(name,'B'))",
+  );
+  assert.equal(
+    toODataFilter({
+      and: [
+        { and: [{ and: [{ field: 'a', operator: 'ge', value: '1' }] }] },
+        { field: 'b', operator: 'le', value: '2' },
+      ],
+    }),
+    "a ge '1' and b le '2'",
+  );
+});
+
+test('toODataFilter drops blank terms and empty groups, and escapes quotes', () => {
+  assert.equal(toODataFilter({ and: [] }), '');
+  assert.equal(
+    toODataFilter({
+      and: [
+        { or: [{ field: 'x', operator: 'eq', value: '' }] },
+        { field: 'name', operator: 'cn', value: "O'Brien" },
+      ],
+    }),
+    "contains(name,'O''Brien')",
+  );
+});
+
+test('toODataFilter rejects field names that are not dotted identifiers', () => {
+  for (const field of ['name) or (1', 'a b', '1abc', 'a..b', ''])
+    assert.throws(() => toODataFilter({ field, operator: 'eq', value: 'x' }), Error, field);
+  assert.equal(
+    toODataFilter({ field: 'address.street', operator: 'eq', value: 'x' }),
+    "address.street eq 'x'",
+  );
+});
+
+test("filterTermsToNode keeps today's expressions", () => {
+  const filters = [
+    { field: 'status', operator: 'eq', value: 'Todo' },
+    { field: 'name', operator: 'cn', value: 'x' },
+    { field: 'status', operator: 'eq', value: 'Done' },
+    { field: 'status', operator: 'eq', value: 'Done' },
+  ];
+  assert.equal(toODataFilter(filterTermsToNode(filters)), toFilterExpression(filters));
+  assert.equal(
+    toFilterExpression(filters),
+    "(status eq 'Todo' or status eq 'Done') and contains(name,'x')",
+  );
+});
+
+test('toListSearchParams joins flat filters and the tree with one "and", through a replaceable serializer', () => {
+  const params = {
+    filters: [
+      { field: 'status', operator: 'eq', value: 'Todo' },
+      { field: 'dueDate', operator: 'ge', value: '2026-01-01' },
+    ],
+    filter: {
+      or: [
+        { field: 'owner', operator: 'eq', value: 'me' },
+        { field: 'shared', operator: 'eq', value: 'true' },
+      ],
+    },
+  };
+  assert.equal(
+    toListSearchParams(params).get('filter'),
+    "status eq 'Todo' and dueDate ge '2026-01-01' and (owner eq 'me' or shared eq 'true')",
+  );
+  assert.equal(toListSearchParams(params, { serializeFilter: () => 'custom' }).get('filter'), 'custom');
+  assert.equal(toListSearchParams({ filter: { and: [] } }).has('filter'), false);
+});
+
+test('toODataFilter unwraps lone groups below the root so parents can flatten them', () => {
+  const t = (field) => ({ field, operator: 'eq', value: '1' });
+  assert.equal(
+    toODataFilter({ or: [{ and: [{ or: [t('a'), t('b')] }] }, t('c')] }),
+    "a eq '1' or b eq '1' or c eq '1'",
+  );
+  assert.equal(
+    toODataFilter({
+      and: [
+        t('w'),
+        { or: [{ field: 'x', operator: 'eq', value: '' }, { and: [t('y'), t('z')] }] },
+      ],
+    }),
+    "w eq '1' and y eq '1' and z eq '1'",
+  );
+});
+
+test('withFixedFilter adds the fixed condition to the params without touching user filters', () => {
+  const params = toListQueryParams(
+    listQueryReducer(createListQueryState(), { type: 'filter', field: 'status', values: ['Todo'] }),
+  );
+  assert.equal(withFixedFilter(params, undefined), params);
+  const fixed = {
+    or: [
+      { field: 'owner', operator: 'eq', value: 'me' },
+      { field: 'shared', operator: 'eq', value: 'true' },
+    ],
+  };
+  const merged = withFixedFilter(params, fixed);
+  assert.deepEqual(merged.filters, params.filters);
+  assert.equal(merged.filter, fixed);
+  assert.equal(
+    toListSearchParams(merged).get('filter'),
+    "status eq 'Todo' and (owner eq 'me' or shared eq 'true')",
+  );
+});
+
+test('toListSearchParams writes a tree-only filter without outer parentheses', () => {
+  const t = (field, value = '1') => ({ field, operator: 'eq', value });
+  assert.equal(
+    toListSearchParams({ filter: { or: [t('a'), t('b')] } }).get('filter'),
+    "a eq '1' or b eq '1'",
+  );
+  const example = {
+    or: [
+      { field: 'status', operator: 'eq', value: 'Active' },
+      { and: [t('owner', 'me'), t('shared', 'true')] },
+    ],
+  };
+  const expected = "status eq 'Active' or (owner eq 'me' and shared eq 'true')";
+  assert.equal(toListSearchParams({ filter: example }).get('filter'), expected);
+  assert.equal(toListSearchParams({ filters: [t('x', '')], filter: example }).get('filter'), expected);
+  const seen = [];
+  toListSearchParams({ filter: example }, { serializeFilter: (node) => (seen.push(node), 'c') });
+  assert.deepEqual(seen, [example]);
+});
+
+test('malformed filter groups throw a clear error', () => {
+  const t = { field: 'a', operator: 'eq', value: '1' };
+  assert.throws(() => toODataFilter({ and: [t], or: [t] }), /Invalid filter group/);
+  assert.throws(() => toODataFilter({}), /Invalid filter group/);
+  assert.throws(() => toODataFilter({ or: undefined }), /Invalid filter group/);
+  assert.throws(() => toODataFilter({ and: 'x' }), /Invalid filter group/);
+  assert.throws(() => toODataFilter({ and: [{ or: [t], and: [t] }] }), /Invalid filter group/);
 });

@@ -127,6 +127,37 @@ const table = useListTable({
 });
 ```
 
+**List state in the URL.** Pass `url: { searchParams, navigate }` to `useListQuery` (the
+starter's `useListUrl()` wires Next's `useSearchParams` and `history`) to keep page, size, sort,
+search, filters and ranges in the address: `?q=report&sort=-dueDate&page=2&status=Todo&status=Done&dueDate=2026-01-01..`.
+Declare what the URL may carry with `sortFields`, `filterFields` and `rangeFields`; anything else
+in the URL, an invalid `page` or `size`, or a malformed range is ignored, and an action on an
+undeclared field throws. Defaults are left out of the URL; a cleared default is written empty
+(`status=`). Page, size and sort changes add a history entry so Back steps through them; search,
+filters, ranges, `reset` and `useListTable`'s page correction replace it. Query keys that are not
+the list's (`tab`, `callbackUrl`, utm keys) are kept, and an action that changes nothing does
+not navigate. `q`, `sort`, `page`
+and `size` are reserved. `listStateFromSearchParams` reads the same state on the server. Without
+`url` the list keeps its state in memory as before. Ranges: `setRange(field, { from, to })` and
+`getRange(field)` send `ge`/`le`; declare a timestamp field as
+`rangeFields: { createdAt: { endExclusive: true } }` to send `lt` the day after an ISO date `to`.
+
+**Filter trees.** `ListQueryParams.filter` carries nested conditions as data, such as
+`{ or: [{ field: 'status', operator: 'eq', value: 'Active' }, { and: [{ field: 'owner', operator: 'eq', value: 'me' }, { field: 'shared', operator: 'eq', value: 'true' }] }] }`,
+and `toListSearchParams` writes it as `status eq 'Active' or (owner eq 'me' and shared eq 'true')`.
+Flat `filters` and ranges keep their strings and are joined to the tree with one top-level `and`.
+Pass `filter` to `useListQuery` for a fixed condition (a "mine or shared" rule): it appears in
+`list.params`, never in the URL, and no action changes it; `params` keeps its identity while the
+filter's content is the same. `toODataFilter` and `filterTermsToNode` are exported, field names must
+be identifiers (dotted paths allowed) or the serializer throws, and `toListSearchParams(params, {
+serializeFilter })` replaces the OData output for another dialect. On a Whimclean API, filtering
+across `or` needs `AllowOrAcross` and `ApplyFilter`. A group has exactly one of `and` or `or`
+(anything else throws `Invalid filter group`). A custom `serializeFilter` receives the raw tree:
+blank values and empty groups are not yet removed and field names are not validated, so it must
+handle those itself. A server prefetch must build its params with
+`withFixedFilter(toListQueryParams(state, rangeOptions), filter)` so the query key matches the
+client's.
+
 **Server-only modules.** `@athene-x/whimui/auth` uses WebCrypto, `jose` and
 `better-auth/cookies`; import it from route handlers and middleware only, and install `jose`
 and `better-auth` if you import it at all. Login, token refresh and the front-channel logout
