@@ -277,3 +277,87 @@ function assertDeclared<
 export function syncSearchInput(current: string, urlTerm: string, pending: boolean): string {
   return pending || current.trim() === urlTerm ? current : urlTerm;
 }
+
+/**
+ * The list's own keys for `state`, followed by the keys in `current` that are not the list's
+ * (a `tab`, a `callbackUrl`, utm keys), in their original order.
+ */
+export function mergeListSearch<
+  TSortField extends string,
+  TFilterField extends string,
+  TRangeField extends string = never,
+>(
+  state: ListQueryState<TSortField, TFilterField, TRangeField>,
+  current: string,
+  config: ListUrlConfig<TSortField, TFilterField, TRangeField>,
+): string {
+  const owned = new Set<string>([
+    ...RESERVED_LIST_URL_KEYS,
+    ...(config.filterFields ?? []),
+    ...(config.rangeFields ?? []),
+  ]);
+  const params = listStateToSearchParams(state, config);
+  for (const [key, value] of new URLSearchParams(current)) {
+    if (!owned.has(key)) params.append(key, value);
+  }
+  return params.toString();
+}
+
+/**
+ * What a URL-backed list knows between renders: the URL it last rendered and the state an
+ * action produced that the URL has not shown yet.
+ */
+export type ListUrlTracker<
+  TSortField extends string = string,
+  TFilterField extends string = string,
+  TRangeField extends string = never,
+> = {
+  search: string;
+  state: ListQueryState<TSortField, TFilterField, TRangeField>;
+  pending?: { search: string; state: ListQueryState<TSortField, TFilterField, TRangeField> };
+};
+
+/**
+ * Records the URL a render saw. A changed URL (the action landed, Back/Forward, a link) drops
+ * the pending state, so an action after Back never revives a state the user undid.
+ */
+export function trackListUrl<
+  TSortField extends string,
+  TFilterField extends string,
+  TRangeField extends string = never,
+>(
+  tracker: ListUrlTracker<TSortField, TFilterField, TRangeField> | undefined,
+  search: string,
+  state: ListQueryState<TSortField, TFilterField, TRangeField>,
+): ListUrlTracker<TSortField, TFilterField, TRangeField> {
+  if (tracker && tracker.search === search) return { ...tracker, state };
+  return { search, state };
+}
+
+/**
+ * Applies an action to a URL-backed list: builds on the pending state when the URL has not
+ * caught up yet (two actions in one tick), keeps foreign keys, and returns no navigation when
+ * the URL would not change.
+ */
+export function applyListUrlAction<
+  TSortField extends string,
+  TFilterField extends string,
+  TRangeField extends string = never,
+>(
+  tracker: ListUrlTracker<TSortField, TFilterField, TRangeField>,
+  action: ListQueryAction<TSortField, TFilterField, TRangeField>,
+  config: ListUrlConfig<TSortField, TFilterField, TRangeField>,
+): {
+  tracker: ListUrlTracker<TSortField, TFilterField, TRangeField>;
+  navigation?: { search: string; mode: ListUrlMode };
+} {
+  const base = tracker.pending ?? { search: tracker.search, state: tracker.state };
+  const result = nextListUrl(base.state, action, config);
+  const before = mergeListSearch(base.state, base.search, config);
+  const search = mergeListSearch(result.state, base.search, config);
+  if (search === before) return { tracker };
+  return {
+    tracker: { ...tracker, pending: { search, state: result.state } },
+    navigation: { search, mode: result.mode },
+  };
+}

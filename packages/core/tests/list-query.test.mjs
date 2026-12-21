@@ -296,8 +296,10 @@ const {
   listStateFromSearchParams,
   listStateToSearchParams,
   listUrlMode,
+  applyListUrlAction,
   nextListUrl,
   syncSearchInput,
+  trackListUrl,
 } = await import('../src/list-query/list-query-url.ts');
 
 const urlConfig = {
@@ -425,4 +427,47 @@ test('a pagination correction replaces the URL entry instead of adding one', () 
   const corrected = nextListUrl(state, { type: 'pagination', page: 2, size: 10, replace: true }, urlConfig);
   assert.equal(corrected.mode, 'replace');
   assert.equal(corrected.state.page, 2);
+});
+
+// Models the hook: trackListUrl runs on every render with the URL's search and state,
+// applyListUrlAction runs in event handlers before the URL catches up.
+const parse = (search) => listStateFromSearchParams(new URLSearchParams(search), urlConfig);
+const track = (tracker, search) => trackListUrl(tracker, search, parse(search));
+
+test('an action after Back builds on the URL, not on the undone pending state', () => {
+  let tracker = track(undefined, '');
+  const sorted = applyListUrlAction(tracker, { type: 'toggleSort', field: 'title' }, urlConfig);
+  assert.equal(sorted.navigation.search, 'sort=-title');
+  tracker = track(sorted.tracker, 'sort=-title'); // the URL commits
+  tracker = track(tracker, ''); // Back
+  const filtered = applyListUrlAction(
+    tracker,
+    { type: 'filter', field: 'status', values: ['Done'] },
+    urlConfig,
+  );
+  assert.equal(filtered.navigation.search, 'status=Done');
+
+  const again = applyListUrlAction(tracker, { type: 'toggleSort', field: 'title' }, urlConfig);
+  assert.equal(again.navigation?.search, 'sort=-title', 'the same click works again after Back');
+});
+
+test('two actions before the URL updates chain; a no-op action does not navigate', () => {
+  const tracker = track(undefined, '');
+  const first = applyListUrlAction(tracker, { type: 'sort', sort: { field: 'dueDate' } }, urlConfig);
+  const rendered = track(first.tracker, ''); // a render before the URL catches up keeps the pending
+  const second = applyListUrlAction(rendered, { type: 'page', page: 2 }, urlConfig);
+  assert.equal(second.navigation.search, 'sort=dueDate&page=2');
+  assert.equal(applyListUrlAction(tracker, { type: 'page', page: 1 }, urlConfig).navigation, undefined);
+});
+
+test('keys that are not the list\'s survive every action', () => {
+  const tracker = track(undefined, 'tab=archive&q=old&utm_source=mail');
+  const result = applyListUrlAction(
+    tracker,
+    { type: 'filter', field: 'status', values: ['Done'] },
+    urlConfig,
+  );
+  assert.equal(result.navigation.search, 'q=old&status=Done&tab=archive&utm_source=mail');
+  const noop = applyListUrlAction(tracker, { type: 'page', page: 1 }, urlConfig);
+  assert.equal(noop.navigation, undefined, 'foreign keys do not defeat the no-op check');
 });

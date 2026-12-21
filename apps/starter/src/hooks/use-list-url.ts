@@ -15,7 +15,8 @@ export function useListUrl(): ListUrlAdapter {
   return {
     searchParams,
     navigate: (search, mode) => {
-      const href = search ? `${pathname}?${search}` : pathname;
+      // The kit keeps query keys that are not the list's; keep the hash here.
+      const href = `${pathname}${search ? `?${search}` : ''}${window.location.hash}`;
       if (mode === 'push') window.history.pushState(null, '', href);
       else window.history.replaceState(null, '', href);
     },

@@ -16,7 +16,6 @@ import type { ListPage } from './list-query-table';
 import {
   type ListQueryAction,
   type ListQueryDefaults,
-  type ListQueryState,
   type RangeFieldOptions,
   type RangeValue,
   type SortDirection,
@@ -32,7 +31,9 @@ import {
   type ListUrlConfig,
   assertListUrlFields,
   listStateFromSearchParams,
-  nextListUrl,
+  type ListUrlTracker,
+  applyListUrlAction,
+  trackListUrl,
   syncSearchInput,
 } from './list-query-url';
 
@@ -103,13 +104,6 @@ function toConfig<
   return { url, rangeOptions };
 }
 
-type Pending<TSortField extends string, TFilterField extends string, TRangeField extends string> = {
-  /** The URL search the pending state was computed from. */
-  from: string;
-  search: string;
-  state: ListQueryState<TSortField, TFilterField, TRangeField>;
-};
-
 export function useListQuery<
   TSortField extends string = string,
   TFilterField extends string = string,
@@ -139,15 +133,17 @@ export function useListQuery<
   );
   const state = urlState ?? memoryState;
 
-  // Event handlers read the adapter and the URL's state through refs, so actions keep stable
-  // identities. `pending` holds the state an action produced until the URL catches up, so two
-  // actions in one tick (sort, then pagination from TanStack Table) build on each other.
+  // Event handlers read the adapter and the URL through refs, so actions keep stable identities.
+  // The tracker holds the state an action produced until the URL catches up (two actions in one
+  // tick, such as sort then pagination from TanStack Table, build on each other) and drops it
+  // whenever the URL changes, so an action after Back builds on what the user sees.
   const urlRef = useRef(url);
-  const syncedRef = useRef({ search: search ?? '', state });
-  const pendingRef = useRef<Pending<TSortField, TFilterField, TRangeField> | undefined>(undefined);
+  const trackerRef = useRef<ListUrlTracker<TSortField, TFilterField, TRangeField> | undefined>(
+    undefined,
+  );
   useLayoutEffect(() => {
     urlRef.current = url;
-    syncedRef.current = { search: search ?? '', state };
+    trackerRef.current = trackListUrl(trackerRef.current, search ?? '', state);
   });
 
   const apply = useCallback(
@@ -157,13 +153,12 @@ export function useListQuery<
         dispatch(action);
         return;
       }
-      const synced = syncedRef.current;
-      const pending = pendingRef.current?.from === synced.search ? pendingRef.current : undefined;
-      const base = pending ?? synced;
-      const result = nextListUrl(base.state, action, config.url);
-      if (result.search === base.search) return;
-      pendingRef.current = { from: synced.search, search: result.search, state: result.state };
-      adapter.navigate(result.search, result.mode);
+      // Set by the layout effect before any event handler can run.
+      const current = trackerRef.current;
+      if (!current) return;
+      const { tracker, navigation } = applyListUrlAction(current, action, config.url);
+      trackerRef.current = tracker;
+      if (navigation) adapter.navigate(navigation.search, navigation.mode);
     },
     [config],
   );
